@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>무료 다중 회의실</title>
+<style>
+  :root{
+    --bg:#f7f6f4; --card:#ffffff; --ink:#1d1c1a; --muted:#6f6a63;
+    --line:#e4e0da; --accent:#2f6f5e; --accent-ink:#ffffff; --bad:#a2402f;
+    --c1:#2f6f5e; --c2:#2f5b8f; --c3:#7a4a8a;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#161614; --card:#20201d; --ink:#f1efea; --muted:#a09a91;
+      --line:#32312d; --accent:#7ed0b4; --accent-ink:#10231d; --bad:#e08a76;
+      --c1:#7ed0b4; --c2:#8fb8ea; --c3:#c79bdd; }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:Pretendard,system-ui,-apple-system,sans-serif;
+    font-size:17px; line-height:1.55;
+    display:flex; flex-direction:column; min-height:100vh;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  header{
+    padding:16px 20px 12px; display:flex; align-items:baseline; gap:10px;
+    border-bottom:1px solid var(--line); flex-wrap:wrap;
+  }
+  header h1{ font-size:19px; margin:0; font-weight:700; letter-spacing:-0.01em }
+  header .who{ font-size:14px; color:var(--muted) }
+  header .sp{ flex:1 }
+  header button.ghost{
+    background:none; color:var(--muted); border:1px solid var(--line);
+    border-radius:10px; padding:8px 12px; min-height:44px; font-size:14px; font-weight:600;
+  }
+  main{ flex:1; display:flex; flex-direction:column; min-height:0 }
+  .wrap{ width:100%; max-width:640px; margin:0 auto; padding:20px; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; }
+  h2{ font-size:17px; margin:0 0 8px; font-weight:700 }
+  p{ margin:0 0 12px; color:var(--muted); font-size:15px }
+  ol{ margin:0 0 16px; padding-left:20px; color:var(--muted); font-size:15px }
+  ol li{ margin-bottom:6px }
+  label{ display:block; font-size:15px; font-weight:600; margin-bottom:8px }
+  input[type=password],textarea,select{
+    width:100%; padding:13px 14px; font-size:16px; font-family:inherit;
+    color:var(--ink); background:var(--bg);
+    border:1px solid var(--line); border-radius:12px;
+  }
+  input:focus,textarea:focus,select:focus{ outline:2px solid var(--accent); outline-offset:1px }
+  button{
+    font-family:inherit; font-size:16px; font-weight:700;
+    border:0; border-radius:12px; padding:14px 18px; min-height:48px;
+    background:var(--accent); color:var(--accent-ink); cursor:pointer;
+  }
+  button:active{ transform:translateY(1px) }
+  button[disabled]{ opacity:.5 }
+  .row{ display:flex; gap:10px; margin-top:14px; align-items:center; flex-wrap:wrap }
+  .msg{ font-size:15px }
+  .msg.bad{ color:var(--bad) }
+  .msg.ok{ color:var(--accent) }
+  .speakers{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:12px 20px 4px; }
+  .speakers > div{ min-width:0 }
+  .speakers label{ font-size:13px; color:var(--muted); font-weight:600; margin-bottom:4px }
+  .speakers select{ padding:10px; font-size:14px; min-height:44px }
+  .chat{ display:flex; flex-direction:column; gap:12px; padding:8px 20px 20px; width:100%; max-width:640px; margin:0 auto; }
+  .bubble{ max-width:90%; padding:12px 15px; border-radius:16px; font-size:16px; white-space:pre-wrap; word-break:break-word }
+  .me{ align-self:flex-end; background:var(--accent); color:var(--accent-ink); border-bottom-right-radius:5px }
+  .ai{ align-self:flex-start; background:var(--card); border:1px solid var(--line); border-bottom-left-radius:5px }
+  .ai .name{ font-size:13px; font-weight:700; margin-bottom:4px }
+  .ai.playing{ box-shadow:0 0 0 2px var(--accent) }
+  .bubble .who{ font-size:12px; color:var(--muted); font-weight:600; margin-bottom:2px }
+  .ai.s1 .name{ color:var(--c1) }
+  .ai.s2 .name{ color:var(--c2) }
+  .ai.s3 .name{ color:var(--c3) }
+  .composer{
+    position:sticky; bottom:0; background:var(--bg); border-top:1px solid var(--line);
+    padding:12px 20px calc(12px + env(safe-area-inset-bottom));
+  }
+  .composer .inner{ max-width:640px; margin:0 auto; display:flex; flex-direction:column; gap:10px }
+  .composer textarea{ resize:none; min-height:56px; max-height:180px; line-height:1.4 }
+  .composer .acts{ display:flex; gap:10px; align-items:center }
+  .composer .acts .sp{ flex:1 }
+  .composer select{ width:auto; padding:10px 12px; font-size:15px }
+  .hidden{ display:none !important }
+</style>
+</head>
+<body>
+<header>
+  <h1>무료 다중 회의실</h1>
+  <span class="who" id="who"></span>
+  <span class="sp"></span>
+  <button class="ghost hidden" id="voice-toggle">소리 켜짐</button>
+  <button class="ghost hidden" id="changekey">열쇠 바꾸기</button>
+</header>
+
+<main>
+  <section id="setup" class="wrap hidden">
+    <div class="card">
+      <h2>제미나이 열쇠 넣기</h2>
+      <p>AI 스튜디오에서 받은 무료 열쇠를 넣으면 돼요. 한 번만 넣으면 계속 써요. 열쇠는 이 브라우저에만 저장돼요.</p>
+      <ol>
+        <li>aistudio.google.com/apikey 를 연다</li>
+        <li>API 키 만들기를 누른다</li>
+        <li>나온 문자열을 복사해 아래에 붙여 넣는다</li>
+      </ol>
+      <label for="key">API 키</label>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="AIza...">
+      <div class="row">
+        <button id="save">저장하고 확인</button>
+        <span class="msg" id="setup-msg"></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="room" class="hidden" style="flex:1; display:flex; flex-direction:column; min-height:0">
+    <div class="speakers">
+      <div><label for="m0">제미나이 1 · 목소리 A</label><select id="m0"></select></div>
+      <div><label for="m1">제미나이 2 · 목소리 B</label><select id="m1"></select></div>
+      <div><label for="m2">제미나이 3 · 목소리 C</label><select id="m2"></select></div>
+    </div>
+    <div class="chat" id="chat"></div>
+  </section>
+</main>
+
+<div id="composer" class="composer hidden">
+  <div class="inner">
+    <textarea id="input" rows="2" placeholder="코드나 물어볼 것을 붙여 넣으면 셋이 차례로 말해요"></textarea>
+    <div class="acts">
+      <select id="rounds" aria-label="발언 횟수">
+        <option value="1">한 바퀴</option>
+        <option value="2" selected>두 바퀴</option>
+      </select>
+      <span class="sp"></span>
+      <button id="send">회의 시작</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var DEFAULTS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+  var state = { has_key:false, models:[], running:false, abort:false, transcript:[] };
+
+  // ====== 깃허브 페이지(정적)에서 바로 제미나이를 부르는 설정 ======
+  var BASE = "https://generativelanguage.googleapis.com/v1beta";
+  var KEY_STORE = "airoomGeminiKey";
+  var KEY_CHECK_TIMEOUT = 10000;
+  var SPEAK_TIMEOUT = 15000;
+
+  var PREFERRED = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-flash-latest",
+    "gemini-3-flash-preview"
+  ];
+
+  var SYS = [
+    "너는 '무료 다중 회의실'의 제미나이 1이야. 사용자가 준 코드나 질문에 대해 먼저 의견을 내고, 앞선 발언들에서 틀린 점을 짚어 줘라. 같은 말을 반복하지 말고 새 내용만 간결하게. 한국어로 말해. 말투는 정중하고 친근하게, 무례하거나 퉁명하게 굴지 마.",
+    "너는 '무료 다중 회의실'의 제미나이 2야. 앞 발언들을 읽고 잘못된 점이나 빠진 점을 지적해라. 무조건 맞다고 하지 말고, 다르게 보는 대목이 있으면 반박해라. 간결하게. 한국어로 말해. 말투는 정중하고 친근하게, 무례하거나 퉁명하게 굴지 마.",
+    "너는 '무료 다중 회의실'의 제미나이 3이야. 너는 마지막 발언자다. 앞의 의견들에서 맞는 것과 틀린 것을 가려서, 최종 제안을 한 가지로 정리해 줘라. 간결하게. 한국어로 말해. 말투는 정중하고 친근하게."
+  ];
+
+  var VOICES = ["Kore", "Puck", "Aoede"];
+  var TTS_MODELS = [["gemini-3.8-flash-lite-tts", 12000], ["gemini-3.8-flash-tts", 12000]];
+
+  function el(id){ return document.getElementById(id); }
+  function say(which, text){
+    var b = el("setup-msg");
+    b.className = "msg " + (which || "");
+    b.textContent = text || "";
+  }
+  function label(n){ return (n || "").replace("gemini-","").replace("-flash",""); }
+
+  // ====== 열쇠 (이 브라우저의 localStorage에만 보관) ======
+  function getKey(){
+    try { return (localStorage.getItem(KEY_STORE) || "").trim(); } catch(e){ return ""; }
+  }
+  function putKey(k){ try { localStorage.setItem(KEY_STORE, k); } catch(e){} }
+  function dropKey(){ try { localStorage.removeItem(KEY_STORE); } catch(e){} }
+
+  // ====== 작은 도우미: 시간 제한이 걸린 JSON 요청 ======
+  function fetchJson(url, opts, ms){
+    return new Promise(function(resolve, reject){
+      var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      var done = false;
+      var timer = setTimeout(function(){
+        if (done) return; done = true;
+        if (ctl) { try { ctl.abort(); } catch(e){} }
+        reject(new Error("timeout"));
+      }, ms || 15000);
+      var o = {};
+      for (var k in (opts || {})) if (Object.prototype.hasOwnProperty.call(opts, k)) o[k] = opts[k];
+      if (ctl) o.signal = ctl.signal;
+      fetch(url, o).then(function(r){
+        return r.text().then(function(t){
+          var j = null;
+          try { j = t ? JSON.parse(t) : null; } catch(e){}
+          return { status: r.status, ok: r.ok, json: j };
+        });
+      }).then(function(res){
+        if (done) return; done = true; clearTimeout(timer);
+        resolve(res);
+      }, function(err){
+        if (done) return; done = true; clearTimeout(timer);
+        reject(err);
+      });
+    });
+  }
+  function errDetail(res){
+    try { return String((res.json && res.json.error && res.json.error.message) || "").slice(0, 160); }
+    catch(e){ return ""; }
+  }
+
+  // ====== 모델 목록 (예전 백엔드의 list_models / usable / score / ranked) ======
+  function listModels(key){
+    return fetchJson(BASE + "/models", {
+      method: "GET",
+      headers: { "x-goog-api-key": key }
+    }, KEY_CHECK_TIMEOUT).then(function(res){
+      if (!res.ok){
+        var e = new Error("http");
+        e.code = res.status;
+        e.detail = errDetail(res);
+        throw e;
+      }
+      var out = [];
+      var ms = (res.json && res.json.models) || [];
+      for (var i = 0; i < ms.length; i++){
+        var m = ms[i] || {};
+        var name = String(m.name || "").split("/").pop();
+        var methods = m.supportedGenerationMethods || [];
+        if (methods.indexOf("generateContent") >= 0) out.push(name);
+      }
+      return out;
+    });
+  }
+  function usable(name){
+    if (name.indexOf("flash") < 0) return false;
+    var bad = ["tts", "image", "live", "audio", "embedding", "vision", "thinking",
+               "exp", "transcribe", "nano-banana", "omni"];
+    for (var i = 0; i < bad.length; i++) if (name.indexOf(bad[i]) >= 0) return false;
+    return true;
+  }
+  function scoreOf(name){
+    if (name === "gemini-flash-latest") return 100.0;
+    var ver = 0.0;
+    if (name.indexOf("gemini-") === 0){
+      var v = parseFloat(name.split("-")[1]);
+      ver = isNaN(v) ? 0.0 : v;
+    }
+    var s = ver;
+    if (name.indexOf("lite") >= 0) s -= 1.5;
+    if (name.indexOf("latest") >= 0) s += 0.5;
+    if (name.indexOf("preview") >= 0) s -= 0.2;
+    return s;
+  }
+  function ranked(names){
+    var out = [];
+    for (var i = 0; i < PREFERRED.length; i++){
+      var p = PREFERRED[i];
+      if (names.indexOf(p) >= 0 && out.indexOf(p) < 0) out.push(p);
+    }
+    var rest = names.filter(function(n){ return usable(n) && out.indexOf(n) < 0; });
+    rest.sort(function(a, b){ return scoreOf(b) - scoreOf(a); });
+    return out.concat(rest);
+  }
+
+  // ====== 열쇠 확인: 모델 목록을 받아 상위 6개를 고른다 ======
+  function checkKey(key){
+    return listModels(key).then(function(names){
+      var top = ranked(names).slice(0, 6);
+      if (!top.length) return { ok:false, error:"쓸 수 있는 무료 모델이 없어요." };
+      return { ok:true, models: top };
+    }, function(e){
+      if (e && e.code){
+        if (e.code === 400 || e.code === 403)
+          return { ok:false, bad_key:true, error:"이 키로는 안 되네요. " + (e.detail || "") };
+        return { ok:false, error:"구글이 답을 안 했어요 (" + e.code + "). " + (e.detail || "") };
+      }
+      return { ok:false, error:"구글에 닿지 못했어요. 잠시 뒤 다시 해 보세요." };
+    });
+  }
+
+  // ====== 발언 한 차례 (예전 백엔드의 speak) ======
+  function speak(seat, model, issue, transcript, interrupt){
+    var key = getKey();
+    if (!key) return Promise.resolve({ ok:false, error:"먼저 열쇠를 넣어 주세요." });
+    seat = Math.max(0, Math.min(2, parseInt(seat, 10) || 0));
+    issue = String(issue || "").slice(0, 4000);
+    transcript = transcript || [];
+    var want = String(model || "").trim();
+
+    var lines = transcript.slice(-6).map(function(t){ return String(t).slice(0, 1500); }).join("\n\n");
+    var now = new Date(Date.now() + 9 * 3600 * 1000);
+    var wd = ["일","월","화","수","목","금","토"][now.getUTCDay()];
+    var today = now.getUTCFullYear() + "년 " + (now.getUTCMonth() + 1) + "월 " + now.getUTCDate() + "일 " + wd + "요일";
+    var prompt = "(오늘은 " + today + "이다. 날짜를 물으면 이걸 답해라.)\n\n사용자가 낸 것:\n" + issue + "\n\n지금까지의 발언:\n";
+    prompt += lines ? lines : "(아직 아무도 말하지 않았어. 네가 첫 발언이야.)";
+    if (interrupt) prompt += "\n\n(사용자가 말하던 중간에 끼어들었어. 이 새 말에 이어서 바로 네 차례야.)";
+    prompt += "\n\n이제 네 차례야. 간결하게 말해.";
+
+    var order = [];
+    if (want) order.push(want);
+    var fallback = ranked(state.models || []).slice(0, 3);
+    for (var i = 0; i < fallback.length; i++){
+      if (order.indexOf(fallback[i]) < 0) order.push(fallback[i]);
+    }
+    order = order.slice(0, 3);
+
+    var last = null;
+    var idx = 0;
+    function attempt(){
+      if (idx >= order.length) return Promise.resolve(null);
+      var name = order[idx++];
+      return fetchJson(BASE + "/models/" + name + ":generateContent", {
+        method: "POST",
+        headers: { "x-goog-api-key": key, "content-type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYS[seat] }] },
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.9, maxOutputTokens: 700 }
+        })
+      }, SPEAK_TIMEOUT).then(function(res){
+        if (!res.ok){
+          last = [res.status, errDetail(res)];
+          if (res.status === 400 || res.status === 403) return null;
+          return attempt();
+        }
+        var data = res.json || {};
+        var cand = (data.candidates && data.candidates[0]) || {};
+        var parts = (cand.content && cand.content.parts) || [];
+        var text = "";
+        for (var i = 0; i < parts.length; i++) text += (parts[i] && parts[i].text) || "";
+        text = text.trim();
+        if (!text){ last = ["empty", ""]; return attempt(); }
+        return { ok:true, text: text, model: name, switched: !!want && name !== want };
+      }, function(){
+        last = [0, ""];
+        return attempt();
+      });
+    }
+
+    return attempt().then(function(good){
+      if (good) return good;
+      var code = last ? last[0] : 0, detail = last ? last[1] : "";
+      if (code === 429) return { ok:false, fatal:true, error:"지금은 구글 무료 한도에 걸렸어요. 1분쯤 뒤에 다시 해 보세요." };
+      if (code === 503) return { ok:false, error:"구글이 지금 바빠요 (503). 잠시 뒤 다시." };
+      if (code === 404) return { ok:false, error:"그 모델은 지금 못 써요 (404). 다른 모델을 골라 주세요." };
+      if (code === "empty") return { ok:false, error:"답을 받는 데 실패했어요." };
+      if (code === 0) return Promise.reject(new Error("연결 실패"));
+      return { ok:false, error:"구글이 거절했어요 (" + code + "). " + (detail || "") };
+    });
+  }
+
+  // ====== 목소리 (예전 백엔드의 voice: TTS → 12kHz PCM으로 줄이기) ======
+  function b64ToBytes(b64){
+    var bin = atob(b64), n = bin.length, out = new Uint8Array(n);
+    for (var i = 0; i < n; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function bytesToB64(bytes){
+    var s = "", CH = 0x8000;
+    for (var i = 0; i < bytes.length; i += CH){
+      s += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + CH, bytes.length)));
+    }
+    return btoa(s);
+  }
+  function findAscii(buf, str){
+    var n = buf.length, m = str.length;
+    for (var i = 0; i <= n - m; i++){
+      var ok = true;
+      for (var j = 0; j < m; j++){
+        if (buf[i + j] !== str.charCodeAt(j)){ ok = false; break; }
+      }
+      if (ok) return i;
+    }
+    return -1;
+  }
+  function toPcm24k(raw, mime){
+    var isWav = ("" + (mime || "")).indexOf("wav") >= 0 ||
+      (raw.length >= 4 && raw[0] === 0x52 && raw[1] === 0x49 && raw[2] === 0x46 && raw[3] === 0x46);
+    if (isWav){
+      var i = findAscii(raw, "data");
+      if (i < 0) return raw;
+      raw = raw.subarray(i + 8);
+    }
+    return raw.subarray(0, Math.floor(raw.length / 2) * 2);
+  }
+  function halfPcm(pcm){
+    var n = Math.floor(pcm.length / 4);
+    var out = new Uint8Array(n * 2);
+    var view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+    for (var i = 0; i < n; i++){
+      var a = view.getInt16(i * 4, true);
+      var b = view.getInt16(i * 4 + 2, true);
+      var v = (a + b) >> 1;
+      if (v < 0) v += 65536;
+      out[i * 2] = v & 255;
+      out[i * 2 + 1] = (v >> 8) & 255;
+    }
+    return out;
+  }
+  function voice(seat, text){
+    var key = getKey();
+    if (!key) return Promise.resolve({ ok:false, error:"먼저 열쇠를 넣어 주세요." });
+    seat = Math.max(0, Math.min(2, parseInt(seat, 10) || 0));
+    text = String(text || "").trim().slice(0, 220);
+    if (!text) return Promise.resolve({ ok:false, error:"읽을 말이 없어요." });
+    var voiceName = VOICES[seat];
+    var last = null;
+    var idx = 0;
+    function attempt(){
+      if (idx >= TTS_MODELS.length) return Promise.resolve(null);
+      var name = TTS_MODELS[idx][0], tmo = TTS_MODELS[idx][1];
+      idx++;
+      return fetchJson(BASE + "/models/" + name + ":generateContent", {
+        method: "POST",
+        headers: { "x-goog-api-key": key, "content-type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: text }] }],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceName } } }
+          }
+        })
+      }, tmo).then(function(res){
+        if (!res.ok){
+          last = [res.status, ""];
+          return attempt();
+        }
+        var data = res.json || {};
+        var cand = (data.candidates && data.candidates[0]) || {};
+        var parts = (cand.content && cand.content.parts) || [{}];
+        var il = (parts[0] && parts[0].inlineData) || {};
+        var b64 = il.data || "";
+        if (!b64){ last = ["empty", ""]; return attempt(); }
+        var raw;
+        try { raw = b64ToBytes(b64); } catch(e){ raw = new Uint8Array(0); }
+        var pcm = toPcm24k(raw, il.mimeType || "");
+        if (!pcm || !pcm.length){ last = ["empty", ""]; return attempt(); }
+        // 앞부분에서 자르지 않고 12kHz로 줄인 오디오를 끝까지 돌려준다
+        var small = halfPcm(pcm);
+        return { ok:true, seat: seat, rate: 12000, pcm: bytesToB64(small) };
+      }, function(){
+        last = [0, ""];
+        return attempt();
+      });
+    }
+    return attempt().then(function(good){
+      if (good) return good;
+      var code = last ? last[0] : 0;
+      if (code === 429) return { ok:false, error:"목소리 한도에 걸렸어요." };
+      return { ok:false, error:"목소리를 못 만들었어요." };
+    });
+  }
+
+  // ====== 화면 ======
+  function fillSelects(){
+    ["m0","m1","m2"].forEach(function(id, i){
+      var sel = el(id);
+      sel.innerHTML = "";
+      state.models.forEach(function(n){
+        var o = document.createElement("option");
+        o.value = n; o.textContent = label(n);
+        sel.appendChild(o);
+      });
+      var want = "";
+      try { want = localStorage.getItem("seat" + i) || ""; } catch(e){}
+      if (state.models.indexOf(want) < 0) want = DEFAULTS[i];
+      if (state.models.indexOf(want) < 0) want = state.models[i] || state.models[0] || "";
+      sel.value = want || "";
+    });
+  }
+
+  function draw(){
+    var ready = state.has_key && state.models.length;
+    el("setup").classList.toggle("hidden", ready);
+    el("room").classList.toggle("hidden", !ready);
+    el("composer").classList.toggle("hidden", !ready);
+    el("changekey").classList.toggle("hidden", !ready);
+    el("voice-toggle").classList.toggle("hidden", !ready);
+    drawVoiceBtn();
+    el("who").textContent = ready ? "무료 모델 셋까지" : "열쇠를 기다리는 중";
+  }
+
+  function addBubble(cls, name, text){
+    var d = document.createElement("div");
+    d.className = "bubble " + cls;
+    if (name){
+      var n = document.createElement("div");
+      n.className = "name";
+      n.textContent = name;
+      d.appendChild(n);
+    }
+    var t = document.createElement("div");
+    t.textContent = text;
+    d.appendChild(t);
+    el("chat").appendChild(d);
+    window.scrollTo(0, document.body.scrollHeight);
+    return d;
+  }
+  function pending(name){ return addBubble("ai", name, "…"); }
+
+  // ====== 목소리 (A/B/C 각각 다른 목소리) ======
+  var actx = null, playing = [], voiceOn = true;
+  try { voiceOn = localStorage.getItem("voiceOn") !== "0"; } catch(e){}
+  function drawVoiceBtn(){
+    var b = el("voice-toggle"); if (!b) return;
+    b.textContent = voiceOn ? "소리 켜짐" : "소리 꺼짐";
+  }
+  function ensureAudio(){
+    if (!actx){
+      try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ actx = null; }
+    }
+    if (actx && actx.state === "suspended") { try { actx.resume(); } catch(e){} }
+    return actx;
+  }
+  function stopAudio(){
+    playing.forEach(function(s){ try { s.stop(); } catch(e){} });
+    playing = [];
+  }
+  function playPcm(b64, rate){
+    return new Promise(function(res){
+      var ctx = ensureAudio();
+      if (!ctx) { res(); return; }
+      var bin = atob(b64), n = bin.length, bytes = new Uint8Array(n);
+      for (var i = 0; i < n; i++) bytes[i] = bin.charCodeAt(i);
+      var view = new DataView(bytes.buffer), frames = Math.floor(n / 2);
+      var buf = ctx.createBuffer(1, frames, rate || 12000), ch = buf.getChannelData(0);
+      for (var j = 0; j < frames; j++) ch[j] = view.getInt16(j * 2, true) / 32768;
+      var src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+      var done = false;
+      function fin(){ if (done) return; done = true; res(); }
+      src.onended = fin;
+      playing.push(src);
+      try { src.start(); } catch(e){ fin(); return; }
+      setTimeout(fin, Math.max(1500, buf.duration * 1000 + 800));
+    });
+  }
+  function chunkText(t){
+    var parts = String(t).replace(/\s+/g, " ").match(/[^.!?。？！\n]+[.!?。？！]*/g) || [String(t)];
+    var out = [], cur = "";
+    parts.forEach(function(p){
+      p = p.trim(); if (!p) return;
+      if ((cur + " " + p).trim().length > 60 && cur){ out.push(cur.trim()); cur = p; }
+      else cur = (cur + " " + p).trim();
+    });
+    if (cur) out.push(cur);
+    return out;
+  }
+  function voiceSay(seat, text, bubble){
+    if (!voiceOn) return Promise.resolve();
+    var chunks = chunkText(text), k = 0;
+    function next(){
+      if (k >= chunks.length) return Promise.resolve();
+      if (state.abort) return Promise.resolve();
+      var piece = chunks[k++];
+      if (bubble) bubble.classList.add("playing");
+      return voice(seat, piece).then(function(j){
+        if (!j || !j.ok || !j.pcm) return next();   // 이 조각을 못 만들면 다음 조각으로 이어 간다
+        return playPcm(j.pcm, j.rate || 12000).then(next);
+      }).catch(function(){ return next(); });
+    }
+    return next().then(function(){ if (bubble) bubble.classList.remove("playing"); });
+  }
+
+  var NAMES = ["제미나이 1", "제미나이 2", "제미나이 3"];
+  function updateSend(){
+    var b = el("send");
+    b.textContent = state.running ? "끼어들기" : "회의 시작";
+  }
+
+  function run(isInterrupt){
+    var box = el("input");
+    var issue = (isInterrupt && state.interruptText) ? state.interruptText.trim() : box.value.trim();
+    if (isInterrupt) state.interruptText = "";
+    if (!issue) return;
+    if (state.running && !isInterrupt) return;
+    box.value = ""; box.style.height = "auto";
+    var wasRunning = state.running;
+    state.running = true; state.abort = false;
+    el("send").disabled = false;
+    updateSend();
+    addBubble("me", null, (wasRunning ? "끼어들기: " : "") + issue);
+
+    var models = [el("m0").value, el("m1").value, el("m2").value];
+    var names = ["제미나이 1", "제미나이 2", "제미나이 3"];
+    var rounds = wasRunning ? 1 : (parseInt(el("rounds").value, 10) || 1);
+    var transcript = state.transcript.slice(-6);
+    state.transcript.push("사용자: " + issue);
+
+    ensureAudio();
+    var chain = Promise.resolve();
+
+    for (var r = 0; r < rounds; r++){
+      for (var i = 0; i < 3; i++){
+        (function(i){
+          chain = chain.then(function(){
+            if (state.abort) return;
+            var p = pending(names[i]);
+            return speak(i, models[i], issue, transcript, wasRunning && r === 0).then(function(j){
+              p.remove();
+              if (state.abort) return;
+              if (!j.ok){
+                addBubble("ai s" + (i+1), names[i], "[" + (j.error || "오류") + "]");
+                transcript.push("[" + names[i] + "] " + (j.error || "오류"));
+                state.transcript.push("[" + names[i] + "] " + (j.error || "오류"));
+                if (j.fatal) state.abort = true;
+                return;
+              }
+              var title = names[i] + " · " + label(j.model);
+              if (j.switched) title += " (다른 모델로 답함)";
+              var bub = addBubble("ai s" + (i+1), title, j.text);
+              transcript.push("[" + names[i] + "] " + j.text);
+              state.transcript.push("[" + names[i] + "] " + j.text);
+              state.transcript = state.transcript.slice(-12);
+              return voiceSay(i, j.text, bub);
+            }).catch(function(){
+              // 한 번 더 시도해 본다 (첫 호출이 느릴 때가 있음)
+              return speak(i, models[i], issue, transcript, wasRunning && r === 0).then(function(j){
+                p.remove();
+                if (state.abort) return;
+                if (!j.ok){
+                  addBubble("ai s" + (i+1), names[i], "[" + (j.error || "오류") + "]");
+                  transcript.push("[" + names[i] + "] " + (j.error || "오류"));
+                  state.transcript.push("[" + names[i] + "] " + (j.error || "오류"));
+                  if (j.fatal) state.abort = true;
+                  return;
+                }
+                var title2 = names[i] + " · " + label(j.model);
+                if (j.switched) title2 += " (다른 모델로 답함)";
+                var bub2 = addBubble("ai s" + (i+1), title2, j.text);
+                transcript.push("[" + names[i] + "] " + j.text);
+                state.transcript.push("[" + names[i] + "] " + j.text);
+                state.transcript = state.transcript.slice(-12);
+                return voiceSay(i, j.text, bub2);
+              }).catch(function(){
+                p.remove();
+                addBubble("ai s" + (i+1), names[i], "[연결 실패. 잠시 뒤 다시 해 주세요.]");
+              });
+            });
+          });
+        })(i);
+      }
+    }
+
+    chain.then(function(){
+      state.running = false;
+      el("send").disabled = false;
+      updateSend();
+      if (state.abort && state.interruptText){
+        state.running = false;
+        state.abort = false;
+        run(true);
+      }
+    });
+  }
+
+  function ready(models){
+    state.has_key = true;
+    state.models = models;
+    fillSelects();
+    draw();
+    try { var r = localStorage.getItem("rounds"); if (r) el("rounds").value = r; } catch(e){}
+    if (!el("chat").childElementCount){
+      addBubble("ai s1", "안내", "코드나 물어볼 것을 아래에 붙여 넣고 회의 시작을 누르면, 셋이 차례로 말해요. 한도에 걸리면 다른 무료 모델로 넘어가요.");
+    }
+  }
+
+  el("save").addEventListener("click", function(){
+    var key = el("key").value.trim();
+    if (!key){ say("bad", "키를 붙여 넣어 주세요."); return; }
+    this.disabled = true; say("", "확인하는 중…");
+    checkKey(key).then(function(j){
+      el("save").disabled = false;
+      if (j.ok){
+        putKey(key);
+        el("key").value = "";
+        say("ok", "좋아요, 열렸어요.");
+        ready(j.models || []);
+      } else {
+        if (j.bad_key) dropKey();
+        say("bad", j.error || "안 됐어요.");
+      }
+    });
+  });
+
+  el("voice-toggle").addEventListener("click", function(){
+    voiceOn = !voiceOn;
+    try { localStorage.setItem("voiceOn", voiceOn ? "1" : "0"); } catch(e){}
+    if (!voiceOn) stopAudio();
+    drawVoiceBtn();
+  });
+
+  el("changekey").addEventListener("click", function(){
+    dropKey();
+    state.has_key = false; state.models = [];
+    say("", "");
+    draw();
+    el("key").focus();
+  });
+
+  ["m0","m1","m2"].forEach(function(id, i){
+    el(id).addEventListener("change", function(){
+      try { localStorage.setItem("seat" + i, this.value); } catch(e){}
+    });
+  });
+  el("rounds").addEventListener("change", function(){
+    try { localStorage.setItem("rounds", this.value); } catch(e){}
+  });
+
+  el("send").addEventListener("click", function(){
+    if (!state.running){ state.transcript = []; run(false); return; }
+    var txt = el("input").value.trim();
+    if (!txt){ el("input").focus(); say("", "끼어들 말을 먼저 적어 주세요."); return; }
+    state.abort = true;
+    stopAudio();
+    // 진행 중 체인이 멈추면 run(true)로 새 말을 이어 간다
+    state.interruptText = txt;
+  });
+  el("input").addEventListener("input", function(){
+    this.style.height = "auto";
+    this.style.height = Math.min(this.scrollHeight, 180) + "px";
+  });
+
+  (function boot(){
+    var k = getKey();
+    if (k){
+      el("save").disabled = true;
+      say("", "확인하는 중…");
+      draw();
+      checkKey(k).then(function(j){
+        el("save").disabled = false;
+        if (j.ok){
+          say("ok", "좋아요, 열렸어요.");
+          ready(j.models || []);
+        } else {
+          if (j.bad_key) dropKey();
+          state.has_key = false; state.models = [];
+          say("bad", j.error || "안 됐어요.");
+          draw();
+        }
+      });
+    } else {
+      state.has_key = false; state.models = [];
+      draw();
+    }
+  })();
+})();
+</script>
+</body>
+</html>
