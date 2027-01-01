@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>살핌이 (Salpimi) 얼굴 UI v3</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: radial-gradient(circle at center, #1b2028 0%, #0d1015 100%);
+            color: #eef2f6;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #topbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 10px 14px;
+            background: rgba(20, 24, 31, 0.9);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            z-index: 10;
+        }
+        .status-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: #9fb0c3;
+        }
+        .dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #64748b;
+            box-shadow: 0 0 6px #64748b;
+        }
+        .dot.connected {
+            background: #22c55e;
+            box-shadow: 0 0 8px #22c55e;
+        }
+        .toolbar-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+        input[type="password"] {
+            background: #11151b;
+            border: 1px solid #334155;
+            color: #e2e8f0;
+            padding: 6px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            width: 150px;
+        }
+        .top-btn {
+            padding: 6px 11px;
+            font-size: 12px;
+            font-weight: 600;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: #263040;
+            color: #f1f5f9;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.1s;
+        }
+        .top-btn:hover { background: #334155; }
+        .top-btn.active { background: #0284c7; border-color: #38bdf8; }
+        #face-container {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            padding: 12px;
+        }
+        svg#face-svg {
+            width: 90vw;
+            max-width: 440px;
+            max-height: 58vh;
+            filter: drop-shadow(0 18px 35px rgba(0, 0, 0, 0.55));
+        }
+        .smooth {
+            transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .pupil-smooth {
+            transition: transform 0.35s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        #cam-pip {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            width: 112px;
+            height: 84px;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid rgba(56, 189, 248, 0.65);
+            background: #000;
+            display: none;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+        }
+        #cam-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+        #speech-bubble {
+            position: absolute;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.88);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            color: #e2e8f0;
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-size: 13px;
+            max-width: 90%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            pointer-events: none;
+        }
+        #controls {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 12px 14px 16px;
+            background: rgba(17, 21, 27, 0.96);
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .btn-row {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+        }
+        .btn-row.motors {
+            grid-template-columns: repeat(5, 1fr);
+        }
+        .ctrl-btn {
+            padding: 11px 6px;
+            font-size: 13px;
+            font-weight: 600;
+            border-radius: 10px;
+            border: none;
+            background: #252f3f;
+            color: #f8fafc;
+            cursor: pointer;
+            transition: background 0.12s, transform 0.08s;
+            touch-action: none;
+        }
+        .ctrl-btn:active, .ctrl-btn.pressed { background: #3b4b63; transform: scale(0.96); }
+        .ctrl-btn.stop-btn { background: #7f1d1d; color: #fee2e2; }
+        .ctrl-btn.stop-btn:active, .ctrl-btn.stop-btn.pressed { background: #991b1b; }
+        .ctrl-btn.talk-btn { background: #1d4ed8; color: #dbeafe; }
+        .ctrl-btn.talk-btn.active { background: #0284c7; box-shadow: 0 0 0 2px #38bdf8 inset; }
+        /* 주소창을 뺀 실제 화면 높이 */
+        body { height: 100dvh; }
+        #face-container { min-height: 0; min-width: 0; }
+        /* 가로: 얼굴 왼쪽, 버튼 오른쪽 */
+        @media (orientation: landscape) and (max-height: 600px) {
+            body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto minmax(0, 1fr); }
+            #topbar { grid-column: 1 / -1; padding: 5px 10px; }
+            svg#face-svg { width: 100%; height: 100%; max-width: none; max-height: none; }
+            #controls { overflow-y: auto; padding: 8px; gap: 6px; }
+            .btn-row { gap: 5px; }
+            .ctrl-btn { padding: 9px 2px; font-size: 11px; }
+        }
+        /* 얼굴을 누르면 얼굴만 크게 */
+        body.face-only { display: flex; }
+        body.face-only #topbar, body.face-only #controls { display: none; }
+        body.face-only svg#face-svg { width: 100%; height: 100%; max-width: none; max-height: none; }
+        /* 얼굴 옆 AI 버튼 */
+        #face-container { padding-right: 78px; }
+        #cam-pip { right: auto; left: 12px; }
+        #brains { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; }
+        .brain-btn { width: 62px; height: 62px; border-radius: 50%; border: 2px solid #334155; background: #1e293b; color: #f8fafc; font-size: 12px; font-weight: 700; }
+        .brain-btn.active { border-color: #38bdf8; background: #0284c7; }
+        body.face-only #face-container { padding-right: 78px; }
+    </style>
+</head>
+<body>
+    <div id="topbar">
+        <div class="status-group">
+            <span id="ble-dot" class="dot"></span>
+            <span id="status-text">대기 중 (시뮬레이션 모드)</span>
+        </div>
+        <div class="toolbar-actions">
+            <input type="password" id="api-key-input" placeholder="Gemini API 키 입력" />
+            <button class="top-btn" onclick="saveApiKey()">키 저장</button>
+            <button class="top-btn" id="cam-btn" onclick="toggleCamera()">카메라 미러링</button>
+            <button class="top-btn" id="ble-btn" onclick="toggleBle()">BLE 연결</button>
+        </div>
+    </div>
+
+    <div id="face-container">
+        <svg id="face-svg" viewBox="0 0 320 260" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <linearGradient id="screenGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#1e293b"/>
+                    <stop offset="100%" stop-color="#0f172a"/>
+                </linearGradient>
+                <radialGradient id="eyeGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35"/>
+                    <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+                </radialGradient>
+                <clipPath id="eyeClipL">
+                    <ellipse cx="105" cy="118" rx="28" ry="30"/>
+                </clipPath>
+                <clipPath id="eyeClipR">
+                    <ellipse cx="215" cy="118" rx="28" ry="30"/>
+                </clipPath>
+            </defs>
+
+            <!-- 외곽 로봇 헤드 프레임 -->
+            <rect x="20" y="20" width="280" height="215" rx="56" fill="url(#screenGrad)" stroke="#334155" stroke-width="5"/>
+            <rect x="34" y="34" width="252" height="187" rx="44" fill="#090d14" stroke="#1e293b" stroke-width="2"/>
+
+            <!-- 은은한 글로우 -->
+            <circle cx="105" cy="118" r="46" fill="url(#eyeGlow)"/>
+            <circle cx="215" cy="118" r="46" fill="url(#eyeGlow)"/>
+
+            <!-- 볼터치 -->
+            <ellipse id="cheekL" class="smooth" cx="72" cy="156" rx="18" ry="9" fill="#fb7185" opacity="0.18"/>
+            <ellipse id="cheekR" class="smooth" cx="248" cy="156" rx="18" ry="9" fill="#fb7185" opacity="0.18"/>
+
+            <!-- 눈썹 -->
+            <path id="browL" class="smooth" d="M 80 78 Q 105 70 130 78" stroke="#7dd3fc" stroke-width="6" stroke-linecap="round" fill="none"/>
+            <path id="browR" class="smooth" d="M 190 78 Q 215 70 240 78" stroke="#7dd3fc" stroke-width="6" stroke-linecap="round" fill="none"/>
+
+            <!-- 왼쪽 눈 -->
+            <g clip-path="url(#eyeClipL)">
+                <ellipse id="scleraL" class="smooth" cx="105" cy="118" rx="26" ry="28" fill="#e0f2fe"/>
+                <g id="pupilGroupL" class="pupil-smooth">
+                    <circle id="pupilL" class="smooth" cx="105" cy="118" r="13" fill="#0f172a"/>
+                    <circle cx="100" cy="112" r="5" fill="#ffffff"/>
+                    <circle cx="111" cy="123" r="2.5" fill="#7dd3fc"/>
+                </g>
+                <!-- 눈꺼풀 -->
+                <rect id="lidL" class="smooth" x="72" y="84" width="66" height="0" fill="#090d14"/>
+                <rect id="lidBotL" class="smooth" x="72" y="152" width="66" height="0" fill="#090d14"/>
+            </g>
+
+            <!-- 오른쪽 눈 -->
+            <g clip-path="url(#eyeClipR)">
+                <ellipse id="scleraR" class="smooth" cx="215" cy="118" rx="26" ry="28" fill="#e0f2fe"/>
+                <g id="pupilGroupR" class="pupil-smooth">
+                    <circle id="pupilR" class="smooth" cx="215" cy="118" r="13" fill="#0f172a"/>
+                    <circle cx="210" cy="112" r="5" fill="#ffffff"/>
+                    <circle cx="221" cy="123" r="2.5" fill="#7dd3fc"/>
+                </g>
+                <!-- 눈꺼풀 -->
+                <rect id="lidR" class="smooth" x="182" y="84" width="66" height="0" fill="#090d14"/>
+                <rect id="lidBotR" class="smooth" x="182" y="152" width="66" height="0" fill="#090d14"/>
+            </g>
+
+            <!-- 눈물 / 땀 이펙트 -->
+            <path id="tearL" class="smooth" d="M 96 146 Q 90 162 96 174 Q 102 162 96 146 Z" fill="#38bdf8" opacity="0"/>
+            <path id="tearR" class="smooth" d="M 224 146 Q 218 162 224 174 Q 230 162 224 146 Z" fill="#38bdf8" opacity="0"/>
+            <path id="sweat" class="smooth" d="M 262 66 Q 256 80 262 88 Q 268 80 262 66 Z" fill="#7dd3fc" opacity="0"/>
+
+            <!-- 입 -->
+            <path id="mouth" class="smooth" d="M 134 172 Q 160 186 186 172" stroke="#e0f2fe" stroke-width="6" stroke-linecap="round" fill="none"/>
+        </svg>
+
+        <div id="brains">
+            <button class="brain-btn" data-brain="gemini">제미나이</button>
+            <button class="brain-btn active" data-brain="claude">클로드</button>
+            <button class="brain-btn" data-brain="gpt">GPT</button>
+        </div>
+
+        <div id="cam-pip">
+            <video id="cam-video" autoplay playsinline muted></video>
+        </div>
+        <canvas id="cam-canvas" width="48" height="36" style="display:none;"></canvas>
+
+        <div id="speech-bubble">"음성 듣기"를 눌러 말하거나 아래 버튼을 눌러보세요</div>
+    </div>
+
+    <div id="controls">
+        <div class="btn-row">
+            <button class="ctrl-btn" onclick="triggerMood('normal', '평온')">평온</button>
+            <button class="ctrl-btn" onclick="triggerMood('happy', '기쁨')">기쁨</button>
+            <button class="ctrl-btn" onclick="triggerMood('curious', '호기심')">호기심</button>
+            <button class="ctrl-btn" onclick="triggerMood('cry', '울기')">울기</button>
+            <button class="ctrl-btn" onclick="triggerMood('surprised', '놀람')">놀람</button>
+        </div>
+        <div class="btn-row">
+            <button class="ctrl-btn" onclick="triggerMood('angry', '화남')">화남</button>
+            <button class="ctrl-btn" onclick="triggerMood('sleep', '졸림')">졸림</button>
+            <button class="ctrl-btn" onclick="triggerMood('thinking', '생각중')">생각중</button>
+            <button class="ctrl-btn talk-btn" id="listen-btn" onclick="toggleListen()">음성 듣기</button>
+            <button class="ctrl-btn" onclick="testSpeak()">말하기 테스트</button>
+        </div>
+        <div class="btn-row motors">
+            <button class="ctrl-btn motor-btn" data-cmd="f">전진 (f)</button>
+            <button class="ctrl-btn motor-btn" data-cmd="b">후진 (b)</button>
+            <button class="ctrl-btn motor-btn" data-cmd="l">좌회전 (l)</button>
+            <button class="ctrl-btn motor-btn" data-cmd="r">우회전 (r)</button>
+            <button class="ctrl-btn stop-btn" id="stop-btn">정지 (s)</button>
+        </div>
+    </div>
+
+<script>
+    const MODEL = 'gemini-3.5-flash-lite';   // 빠른 대화용
+    const BLE_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const BLE_RX_CHAR_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+
+    let apiKey = localStorage.getItem('salpimGeminiKey') || '';
+
+    // BLE 상태 및 직렬화 큐
+    let bleDevice = null;
+    let bleRxChar = null;
+    let bleConnected = false;
+    let bleInterval = null;
+    let latestBleCmd = 's';
+    let bleWriteInFlight = false;
+    let blePendingCmd = null;
+    const textEncoder = new TextEncoder();
+
+    // 포인터 홀드 상태
+    let activePointerId = null;
+
+    // 음성 인식 상태 및 재시작 가드
+    let isSpeaking = false;
+    let talkTimer = null;
+    let idleTimer = null;
+    let currentMood = 'normal';
+    let recognition = null;
+    let autoListenEnabled = false;
+    let isRecognizing = false;
+    let restartTimer = null;
+    let sttErrorBackoff = 0;
+    let isThinking = false;      // AI 응답 대기 중에는 마이크를 켜지 않음
+    let speakSeq = 0;            // 이전 음성의 종료 이벤트 무시용
+    let manualSeq = 0;           // 손으로 조종하면 AI 주행 취소
+    let aiStopTimer = null;
+    let lastSurprise = 0;
+    const chatHistory = (() => {  // 최근 대화 기억 (폰에 저장)
+        try { return JSON.parse(localStorage.getItem('salpimHistory')) || []; } catch (e) { return []; }
+    })();
+    const BRAINS = {
+        gemini: { name: '제미나이', store: 'salpimGeminiKey' },
+        claude: { name: '클로드', store: 'salpimClaudeKey', model: 'claude-sonnet-5-6' },
+        gpt:    { name: 'GPT', store: 'salpimGptKey', model: 'gpt-6-luna' }
+    };
+    let brain = 'claude';
+
+    let camStream = null;
+    let camActive = false;
+    let camLoopTimer = null;
+    let prevLuma = null;
+
+    const el = (id) => document.getElementById(id);
+
+    function saveApiKey() {
+        const val = el('api-key-input').value.trim();
+        apiKey = val;
+        localStorage.setItem('salpimGeminiKey', val);
+        showStatus(val ? 'Gemini API 키 저장됨' : 'API 키 삭제됨');
+    }
+
+    function showStatus(text) {
+        el('status-text').innerText = text;
+        el('speech-bubble').innerText = text;
+    }
+
+    function setGaze(dx, dy) {
+        el('pupilGroupL').style.transform = `translate(${dx}px, ${dy}px)`;
+        el('pupilGroupR').style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+
+    function applyFace({ browL, browR, lidTop = 0, lidBot = 0, pupilR = 13, mouth, cheekOp = 0.18, tearOp = 0, sweatOp = 0, gazeX = 0, gazeY = 0 }) {
+        el('browL').setAttribute('d', browL);
+        el('browR').setAttribute('d', browR);
+        el('lidL').setAttribute('height', lidTop);
+        el('lidR').setAttribute('height', lidTop);
+        el('lidBotL').setAttribute('y', 152 - lidBot);
+        el('lidBotL').setAttribute('height', lidBot);
+        el('lidBotR').setAttribute('y', 152 - lidBot);
+        el('lidBotR').setAttribute('height', lidBot);
+        el('pupilL').setAttribute('r', pupilR);
+        el('pupilR').setAttribute('r', pupilR);
+        el('mouth').setAttribute('d', mouth);
+        el('cheekL').setAttribute('opacity', cheekOp);
+        el('cheekR').setAttribute('opacity', cheekOp);
+        el('tearL').setAttribute('opacity', tearOp);
+        el('tearR').setAttribute('opacity', tearOp);
+        el('sweat').setAttribute('opacity', sweatOp);
+        setGaze(gazeX, gazeY);
+    }
+
+    function triggerMood(mood, label = '') {
+        currentMood = mood;
+        resetIdleTimer();
+        if (label) showStatus(label);
+
+        switch (mood) {
+            case 'happy':
+                applyFace({
+                    browL: 'M 80 74 Q 105 58 130 74',
+                    browR: 'M 190 74 Q 215 58 240 74',
+                    lidTop: 0, lidBot: 24, pupilR: 15,
+                    mouth: 'M 122 164 Q 160 202 198 164',
+                    cheekOp: 0.55
+                });
+                break;
+            case 'cry':
+                applyFace({
+                    browL: 'M 80 84 Q 105 70 130 66',
+                    browR: 'M 190 66 Q 215 70 240 84',
+                    lidTop: 14, lidBot: 8, pupilR: 12,
+                    mouth: 'M 130 186 Q 160 158 190 186',
+                    cheekOp: 0.3, tearOp: 1
+                });
+                break;
+            case 'curious':
+                applyFace({
+                    browL: 'M 80 68 Q 105 60 130 72',
+                    browR: 'M 190 80 Q 215 76 240 82',
+                    lidTop: 0, lidBot: 0, pupilR: 14,
+                    mouth: 'M 145 176 Q 160 168 175 178',
+                    gazeX: 6, gazeY: -3, cheekOp: 0.22
+                });
+                break;
+            case 'surprised':
+                applyFace({
+                    browL: 'M 80 60 Q 105 46 130 60',
+                    browR: 'M 190 60 Q 215 46 240 60',
+                    lidTop: 0, lidBot: 0, pupilR: 8,
+                    mouth: 'M 148 166 Q 160 198 172 166 Q 160 156 148 166',
+                    sweatOp: 0.9, cheekOp: 0.1
+                });
+                break;
+            case 'angry':
+                applyFace({
+                    browL: 'M 82 68 Q 108 78 132 88',
+                    browR: 'M 188 88 Q 212 78 238 68',
+                    lidTop: 18, lidBot: 0, pupilR: 10,
+                    mouth: 'M 132 184 Q 160 168 188 184',
+                    cheekOp: 0.08
+                });
+                break;
+            case 'sleep':
+                applyFace({
+                    browL: 'M 80 86 Q 105 90 130 86',
+                    browR: 'M 190 86 Q 215 90 240 86',
+                    lidTop: 48, lidBot: 16, pupilR: 10,
+                    mouth: 'M 146 176 L 174 176',
+                    cheekOp: 0.25
+                });
+                break;
+            case 'thinking':
+                applyFace({
+                    browL: 'M 80 76 Q 105 70 130 78',
+                    browR: 'M 190 70 Q 215 62 240 72',
+                    lidTop: 10, lidBot: 0, pupilR: 11,
+                    mouth: 'M 142 176 Q 158 172 176 176',
+                    gazeX: -7, gazeY: -6, sweatOp: 0.6
+                });
+                break;
+            case 'listening':
+                applyFace({
+                    browL: 'M 80 70 Q 105 62 130 70',
+                    browR: 'M 190 70 Q 215 62 240 70',
+                    lidTop: 0, lidBot: 0, pupilR: 16,
+                    mouth: 'M 144 174 Q 160 182 176 174',
+                    cheekOp: 0.35
+                });
+                break;
+            default:
+                applyFace({
+                    browL: 'M 80 78 Q 105 70 130 78',
+                    browR: 'M 190 78 Q 215 70 240 78',
+                    lidTop: 0, lidBot: 0, pupilR: 13,
+                    mouth: 'M 134 172 Q 160 186 186 172',
+                    cheekOp: 0.18
+                });
+        }
+    }
+
+    // 자동 눈 깜빡임
+    function scheduleBlink() {
+        const delay = 2600 + Math.random() * 3200;
+        setTimeout(() => {
+            if (currentMood !== 'sleep' && currentMood !== 'cry') {
+                el('lidL').setAttribute('height', 64);
+                el('lidR').setAttribute('height', 64);
+                setTimeout(() => {
+                    const top = currentMood === 'angry' ? 18 : (currentMood === 'thinking' ? 10 : 0);
+                    el('lidL').setAttribute('height', top);
+                    el('lidR').setAttribute('height', top);
+                }, 130);
+            }
+            scheduleBlink();
+        }, delay);
+    }
+
+    // 아이들링 두리번거림
+    function resetIdleTimer() {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+            if (!isSpeaking && !camActive) {
+                triggerMood('curious', '두리번두리번...');
+                setTimeout(() => setGaze(-7, 2), 600);
+                setTimeout(() => setGaze(7, -2), 1400);
+                setTimeout(() => setGaze(0, 0), 2200);
+            }
+        }, 12000);
+    }
+
+    // 카메라 미러링 (간이 밝기/움직임 반응)
+    async function toggleCamera() {
+        const btn = el('cam-btn');
+        const pip = el('cam-pip');
+        const video = el('cam-video');
+
+        if (camActive) {
+            camActive = false;
+            clearInterval(camLoopTimer);
+            if (camStream) camStream.getTracks().forEach(t => t.stop());
+            camStream = null;
+            prevLuma = null;
+            pip.style.display = 'none';
+            btn.classList.remove('active');
+            btn.innerText = '카메라 미러링';
+            showStatus('카메라 미러링 꺼짐');
+            return;
+        }
+
+        try {
+            camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+            video.srcObject = camStream;
+            pip.style.display = 'block';
+            camActive = true;
+            btn.classList.add('active');
+            btn.innerText = '미러링 끄기';
+            showStatus('카메라 미러링 작동 중 (움직임/시선 반응)');
+
+            const canvas = el('cam-canvas');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+            camLoopTimer = setInterval(() => {
+                if (!camActive) return;
+                ctx.drawImage(video, 0, 0, 48, 36);
+                const data = ctx.getImageData(0, 0, 48, 36).data;
+                let leftSum = 0, rightSum = 0, total = 0;
+
+                for (let y = 0; y < 36; y++) {
+                    for (let x = 0; x < 48; x++) {
+                        const i = (y * 48 + x) * 4;
+                        const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                        total += luma;
+                        if (x < 24) leftSum += luma;
+                        else rightSum += luma;
+                    }
+                }
+                const avg = total / (48 * 36);
+                const bias = (rightSum - leftSum) / (24 * 36 * 255);
+                const gx = Math.max(-9, Math.min(9, -bias * 40));
+                setGaze(gx, 0);
+
+                if (prevLuma !== null && Math.abs(avg - prevLuma) > 18
+                    && !isThinking && !isSpeaking && Date.now() - lastSurprise > 4000) {
+                    lastSurprise = Date.now();
+                    triggerMood('surprised', '움직임 감지!');
+                }
+                prevLuma = avg;
+            }, 300);
+        } catch (e) {
+            showStatus('카메라 권한이 필요합니다');
+        }
+    }
+
+    // STT / TTS (재시작 가드 포함)
+    if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        recognition = new SpeechRecognition();
+        recognition.lang = 'ko-KR';
+        recognition.continuous = false;
+        recognition.interimResults = false;
+
+        recognition.onstart = () => {
+            isRecognizing = true;
+            sttErrorBackoff = 0;
+            updateListenButton();
+        };
+
+        recognition.onresult = (event) => {
+            const text = event.results[0][0].transcript;
+            showStatus(`인식: ${text}`);
+            askAI(text);
+        };
+
+        recognition.onerror = (event) => {
+            // 권한 거부나 서비스 차단 시 무한 재시작 방지
+            if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                autoListenEnabled = false;
+                clearTimeout(restartTimer);
+                showStatus('마이크 권한이 거부되어 음성 듣기를 중지했습니다');
+            } else if (event.error === 'aborted') {
+                // 수동 중지 또는 TTS 전환 중 abort는 무시
+            } else {
+                sttErrorBackoff = Math.min(5000, (sttErrorBackoff || 500) * 2);
+            }
+            updateListenButton();
+        };
+
+        recognition.onend = () => {
+            isRecognizing = false;
+            updateListenButton();
+            scheduleRecognitionRestart();
+        };
+    }
+
+    function updateListenButton() {
+        const btn = el('listen-btn');
+        if (!btn) return;
+        if (autoListenEnabled) {
+            btn.classList.add('active');
+            btn.innerText = isRecognizing ? '듣는 중...' : '듣기 대기';
+        } else {
+            btn.classList.remove('active');
+            btn.innerText = '음성 듣기';
+        }
+    }
+
+    function scheduleRecognitionRestart() {
+        clearTimeout(restartTimer);
+        if (!autoListenEnabled || isSpeaking || isThinking || document.hidden) return;
+        const delay = Math.max(800, sttErrorBackoff);
+        restartTimer = setTimeout(() => {
+            if (autoListenEnabled && !isSpeaking && !isThinking && !isRecognizing && !document.hidden) {
+                startRecognition();
+            }
+        }, delay);
+    }
+
+    function startRecognition() {
+        if (!recognition || isSpeaking || isThinking || isRecognizing) return;
+        try {
+            recognition.start();
+        } catch (e) {
+            // 이미 시작된 상태 등의 InvalidStateError 무시
+        }
+    }
+
+    function stopRecognition() {
+        clearTimeout(restartTimer);
+        if (recognition && isRecognizing) {
+            try { recognition.stop(); } catch (e) {}
+        }
+    }
+
+    function toggleListen() {
+        if (!recognition) {
+            showStatus('이 브라우저는 음성 인식을 지원하지 않습니다');
+            return;
+        }
+        autoListenEnabled = !autoListenEnabled;
+        if (autoListenEnabled) {
+            sttErrorBackoff = 0;
+            triggerMood('listening', '듣고 있어요...');
+            startRecognition();
+        } else {
+            stopRecognition();
+            showStatus('음성 듣기 꺼짐');
+        }
+        updateListenButton();
+    }
+
+    function testSpeak() {
+        speak('안녕하세요 BI 님, 살핌이 표정 테스트 중이에요.');
+    }
+
+    function speak(text, pitch = 1, rate = 1, onDone = null) {
+        const seq = ++speakSeq;
+        isSpeaking = true;
+        stopRecognition();
+        showStatus(text);
+
+        if (talkTimer) clearInterval(talkTimer);
+        let open = false;
+        talkTimer = setInterval(() => {
+            open = !open;
+            el('mouth').setAttribute('d', open ? 'M 134 166 Q 160 200 186 166' : 'M 134 172 Q 160 184 186 172');
+        }, 140);
+
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = 'ko-KR';
+            u.pitch = pitch;
+            u.rate = rate;
+            const finishSpeak = () => {
+                if (seq !== speakSeq) return;
+                clearInterval(talkTimer);
+                isSpeaking = false;
+                triggerMood(currentMood);
+                scheduleRecognitionRestart();
+            };
+            u.onend = () => { const current = seq === speakSeq; finishSpeak(); if (current && onDone) onDone(); };
+            u.onerror = finishSpeak;
+            window.speechSynthesis.speak(u);
+        } else {
+            setTimeout(() => {
+                clearInterval(talkTimer);
+                isSpeaking = false;
+                triggerMood(currentMood);
+                scheduleRecognitionRestart();
+            }, 1800);
+        }
+    }
+
+    // 살핌이 자작곡: 줄마다 음높이를 바꿔 읽음
+    const SONG = [
+        ['반짝반짝 눈을 뜨고', 1.2], ['또르르르 굴러가요', 1.5],
+        ['오늘 하루 어땠나요', 1.7], ['살핌이가 곁에 있어요', 1.3]
+    ];
+    function sing(i = 0) {
+        if (i >= SONG.length) return;
+        triggerMood('happy');
+        speak('♪ ' + SONG[i][0], SONG[i][1], 0.75, () => sing(i + 1));
+    }
+
+    // 눈: 카메라가 켜져 있으면 현재 화면 한 장을 같이 보냄
+    function snapshot() {
+        const video = el('cam-video');
+        if (!camActive || !video.videoWidth) return null;
+        const c = document.createElement('canvas');
+        c.width = 320;
+        c.height = Math.round(320 * video.videoHeight / video.videoWidth);
+        c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.7).split(',')[1];
+    }
+
+    async function postJson(url, headers, body) {
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...headers },
+            body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(`${res.status} ${data.error?.message || ''}`);
+        return data;
+    }
+
+    // 선택한 AI에게 질문하고 글자 답을 돌려받음
+    async function callBrain(system, text, image, wantsNews) {
+        const key = brain === 'gemini' ? apiKey : localStorage.getItem(BRAINS[brain].store);
+        const past = chatHistory.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.parts[0].text }));
+
+        if (brain === 'claude') {
+            const content = [{ type: 'text', text }];
+            if (image) content.unshift({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } });
+            const data = await postJson('https://api.anthropic.com/v1/messages', {
+                'x-api-key': key,
+                'anthropic-version': '2023-06-01',
+                'anthropic-dangerous-direct-browser-access': 'true'
+            }, {
+                model: BRAINS.claude.model, max_tokens: 2048, system,
+                messages: [...past, { role: 'user', content }],
+                ...(wantsNews ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }] } : {})
+            });
+            return data.content.filter(c => c.type === 'text').map(c => c.text).join('');
+        }
+
+        if (brain === 'gpt') {
+            const content = [{ type: 'text', text }];
+            if (image) content.push({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } });
+            const data = await postJson('https://api.openai.com/v1/chat/completions',
+                { Authorization: `Bearer ${key}` },
+                { model: BRAINS.gpt.model, reasoning_effort: 'none', messages: [{ role: 'system', content: system }, ...past, { role: 'user', content }] });
+            return data.choices?.[0]?.message?.content || '';
+        }
+
+        const parts = [{ text }];
+        if (image) parts.push({ inline_data: { mime_type: 'image/jpeg', data: image } });
+        const data = await postJson(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+            { 'x-goog-api-key': key }, {
+                systemInstruction: { parts: [{ text: system }] },
+                contents: [...chatHistory, { role: 'user', parts }],
+                ...(wantsNews ? { tools: [{ google_search: {} }] } : {})
+            });
+        return (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+    }
+
+    // 버튼을 누르면 그 AI를 고르고 바로 듣기
+    function talkTo(name) {
+        brain = name;
+        document.querySelectorAll('.brain-btn').forEach(b => b.classList.toggle('active', b.dataset.brain === name));
+        const info = BRAINS[name];
+        if (!(name === 'gemini' ? apiKey : localStorage.getItem(info.store))) {
+            const key = (prompt(`${info.name} API 키를 붙여넣으세요`) || '').trim();
+            if (!key) return;
+            localStorage.setItem(info.store, key);
+            if (name === 'gemini') apiKey = key;
+        }
+        if (!recognition) { showStatus('이 브라우저는 음성 인식을 지원하지 않습니다'); return; }
+        if (isThinking) return;
+        speakSeq++;
+        window.speechSynthesis?.cancel();
+        clearInterval(talkTimer);
+        isSpeaking = false;
+        triggerMood('listening', `${info.name}가 듣고 있어요...`);
+        startRecognition();
+    }
+
+    // AI 호출
+    async function askAI(promptText) {
+        if (isThinking) return;
+        if (/노래\s*(해|불러|들려)/.test(promptText)) { sing(); return; }
+        const wantsNews = /뉴스|속보|오늘.*(소식|날씨)/.test(promptText);
+        if (wantsNews && brain === 'gpt') { speak('뉴스는 제미나이나 클로드 버튼으로 물어봐 주세요.'); return; }
+        triggerMood('thinking', '생각하는 중...');
+        if (!(brain === 'gemini' ? apiKey : localStorage.getItem(BRAINS[brain].store))) {
+            speak(`${BRAINS[brain].name} 버튼을 눌러 API 키를 먼저 저장해 주세요.`);
+            return;
+        }
+        isThinking = true;
+        stopRecognition();
+        const seqAtStart = manualSeq;
+        try {
+            const sys = [
+                '당신의 이름은 "살핌이"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다.',
+                '이름이나 정체를 물으면 살핌이라고 분명히 말하세요. 어떤 AI로 생각하는지 물으면 ' + BRAINS[brain].name + '라고 솔직히 말하세요.',
+                '얼굴은 폰 화면, 눈은 폰 카메라, 귀는 마이크, 몸은 바퀴 로봇입니다.',
+                '따뜻하고 똑똑한 친구처럼 존댓말로 대화하세요. 앞에서 한 이야기를 기억해 이어 가고, 질문에는 먼저 제대로 답한 뒤 필요하면 되물으세요.',
+                '모르는 것은 모른다고 하세요. 뉴스는 검색으로 확인한 것만 말하세요.',
+                '소리로 읽히므로 보통 2~3문장으로, 설명을 원하면 더 길게 답하세요. 목록이나 기호는 쓰지 마세요.',
+                '사진이 있으면 지금 눈에 보이는 장면입니다.',
+                '반드시 JSON으로만 답하세요. 형식: {"say":"대답","mood":"normal|happy|cry|curious|surprised|angry|sleep|thinking","action":"f|b|l|r|s"} 움직이라는 말이 없으면 action은 s입니다.'
+            ].join(' ');
+            const raw = await callBrain(`${sys} 현재 시각: ${new Date().toLocaleString('ko-KR')}`, promptText, snapshot(), wantsNews);
+            const match = raw.match(/\{[\s\S]*\}/);
+            const parsed = match ? JSON.parse(match[0]) : { say: raw || '응답을 이해하지 못했어요.' };
+            isThinking = false;
+            chatHistory.push({ role: 'user', parts: [{ text: promptText }] },
+                             { role: 'model', parts: [{ text: raw || parsed.say }] });
+            chatHistory.splice(0, chatHistory.length - 30);
+            try { localStorage.setItem('salpimHistory', JSON.stringify(chatHistory)); } catch (e) {}
+            if (parsed.mood) triggerMood(parsed.mood);
+            if (['f', 'b', 'l', 'r'].includes(parsed.action)
+                && manualSeq === seqAtStart && !document.hidden) {
+                move(parsed.action);
+                clearTimeout(aiStopTimer);
+                aiStopTimer = setTimeout(stopMove, 700);
+            }
+            if (parsed.say) speak(parsed.say);
+            else scheduleRecognitionRestart();
+        } catch (e) {
+            isThinking = false;
+            triggerMood('cry', `AI 오류: ${e.message}`);
+            if (wantsNews) speak('뉴스 검색에 실패했어요. API 키의 결제 설정을 확인해 주세요.');
+            else scheduleRecognitionRestart();
+        }
+    }
+
+    // Web BLE (Nordic UART) + 직렬화 전송 큐
+    async function toggleBle() {
+        if (bleConnected && bleDevice) {
+            bleDevice.gatt.disconnect();
+            return;
+        }
+        if (!navigator.bluetooth) {
+            showStatus('이 브라우저는 Web BLE를 지원하지 않습니다 (Chrome 권장)');
+            return;
+        }
+        try {
+            bleDevice = await navigator.bluetooth.requestDevice({
+                filters: [{ services: [BLE_SERVICE_UUID] }]
+            });
+            bleDevice.addEventListener('gattserverdisconnected', () => {
+                stopMove();
+                bleConnected = false;
+                bleRxChar = null;
+                bleWriteInFlight = false;
+                blePendingCmd = null;
+                el('ble-dot').classList.remove('connected');
+                el('ble-btn').innerText = 'BLE 연결';
+                showStatus('BLE 연결 해제됨');
+            });
+            const server = await bleDevice.gatt.connect();
+            const service = await server.getPrimaryService(BLE_SERVICE_UUID);
+            bleRxChar = await service.getCharacteristic(BLE_RX_CHAR_UUID);
+            bleConnected = true;
+            el('ble-dot').classList.add('connected');
+            el('ble-btn').innerText = 'BLE 해제';
+            showStatus('ESP32-S3 BLE 연결됨');
+        } catch (e) {
+            showStatus('BLE 연결 취소/실패');
+        }
+    }
+
+    function move(cmd) {
+        latestBleCmd = cmd;
+        enqueueBle(cmd);
+        if (!bleInterval) {
+            bleInterval = setInterval(() => {
+                enqueueBle(latestBleCmd);
+            }, 150);
+        }
+    }
+
+    function stopMove() {
+        if (bleInterval) {
+            clearInterval(bleInterval);
+            bleInterval = null;
+        }
+        activePointerId = null;
+        document.querySelectorAll('.motor-btn.pressed').forEach(b => b.classList.remove('pressed'));
+        latestBleCmd = 's';
+        enqueueBle('s', true);
+    }
+
+    function enqueueBle(cmd, priority = false) {
+        if (!bleConnected || !bleRxChar) {
+            showStatus(`[시뮬레이션 BLE] ${cmd}`);
+            return;
+        }
+        if (priority) {
+            // 정지 명령은 대기 중인 이전 명령을 덮어씀
+            blePendingCmd = cmd;
+        } else if (!bleWriteInFlight || blePendingCmd !== 's') {
+            blePendingCmd = cmd;
+        }
+        flushBleQueue();
+    }
+
+    async function flushBleQueue() {
+        if (bleWriteInFlight || !bleConnected || !bleRxChar) return;
+        if (blePendingCmd === null) return;
+
+        const cmd = blePendingCmd;
+        blePendingCmd = null;
+        bleWriteInFlight = true;
+
+        try {
+            await bleRxChar.writeValue(textEncoder.encode(cmd));
+        } catch (e) {
+            // 전송 실패 시 정지 명령이 유실되지 않도록 유지하지 않거나 재시도 가드
+        } finally {
+            bleWriteInFlight = false;
+            if (blePendingCmd !== null) {
+                flushBleQueue();
+            }
+        }
+    }
+
+    // 포인터 이벤트 기반 안전한 모터 버튼 바인딩
+    function bindMotorButtons() {
+        document.querySelectorAll('.motor-btn').forEach((btn) => {
+            const cmd = btn.dataset.cmd;
+            btn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                if (activePointerId !== null && activePointerId !== e.pointerId) return;
+                activePointerId = e.pointerId;
+                manualSeq++;
+                clearTimeout(aiStopTimer);
+                btn.classList.add('pressed');
+                try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+                move(cmd);
+            });
+
+            const release = (e) => {
+                if (activePointerId !== null && e.pointerId !== activePointerId) return;
+                btn.classList.remove('pressed');
+                stopMove();
+            };
+
+            btn.addEventListener('pointerup', release);
+            btn.addEventListener('pointercancel', release);
+            btn.addEventListener('lostpointercapture', release);
+        });
+
+        // 얼굴 터치: 정지하고 전체 얼굴 ↔ 버튼 화면
+        el('face-svg').addEventListener('click', () => {
+            manualSeq++;
+            clearTimeout(aiStopTimer);
+            stopMove();
+            speakSeq++;                       // 노래·말 멈춤
+            window.speechSynthesis?.cancel();
+            clearInterval(talkTimer);
+            isSpeaking = false;
+            triggerMood(currentMood);
+            scheduleRecognitionRestart();
+            document.body.classList.toggle('face-only');
+        });
+
+        el('stop-btn').addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            manualSeq++;
+            clearTimeout(aiStopTimer);
+            stopMove();
+        });
+
+        // 탭 전환·창 포커스 상실 시 안전 정지 및 음성 대기
+        window.addEventListener('blur', () => {
+            stopMove();
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                stopMove();
+                stopRecognition();
+            } else {
+                scheduleRecognitionRestart();
+            }
+        });
+    }
+
+    // 로봇 얼굴로 쓰는 동안 화면 꺼짐 방지
+    async function keepAwake() {
+        try { await navigator.wakeLock?.request('screen'); } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+
+    window.onload = () => {
+        keepAwake();
+        document.querySelectorAll('.brain-btn').forEach(b => b.addEventListener('click', () => talkTo(b.dataset.brain)));
+        if (apiKey) el('api-key-input').value = apiKey;
+        bindMotorButtons();
+        triggerMood('normal', '대기 중 (시뮬레이션 모드)');
+        scheduleBlink();
+        resetIdleTimer();
+    };
+</script>
+</body>
+</html>
