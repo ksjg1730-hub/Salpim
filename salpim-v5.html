@@ -91,8 +91,10 @@
             height: 100%;
             max-width: none;
             max-height: none;
-            filter: drop-shadow(0 18px 35px rgba(0, 0, 0, 0.55));
+            filter: hue-rotate(var(--hue, 0deg)) drop-shadow(0 18px 35px rgba(0, 0, 0, 0.55));
+            transition: filter 0.3s;
         }
+        #hue-sel { background:#11151b; border:1px solid #334155; color:#e2e8f0; padding:6px 8px; border-radius:8px; font-size:12px; }
         .smooth {
             transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
         }
@@ -205,6 +207,15 @@
         <div class="toolbar-actions">
             <button class="top-btn live-main" id="live-btn" onclick="toggleLive()">라이브 대화</button>
             <button class="top-btn" id="rot-btn" onclick="toggleRotate()">화면 회전</button>
+            <select id="hue-sel" onchange="setHue(this.value)" title="살핌이 얼굴색">
+                <option value="0">파랑</option>
+                <option value="50">초록</option>
+                <option value="110">노랑</option>
+                <option value="160">주황</option>
+                <option value="230">분홍</option>
+                <option value="280">보라</option>
+                <option value="320">청록</option>
+            </select>
             <select id="voice-sel" onchange="setVoice(this.value)" title="살핌이 목소리">
                 <option value="Aoede">밝음 · Aoede</option>
                 <option value="Leda">어림 · Leda</option>
@@ -333,6 +344,8 @@
 
 <script>
 function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Aoede'; }
+        function setHue(v){ localStorage.setItem('salpimHue', v); document.documentElement.style.setProperty('--hue', v + 'deg'); }
+        (function(){ const v = localStorage.getItem('salpimHue') || '0'; document.documentElement.style.setProperty('--hue', v + 'deg'); const h = document.getElementById('hue-sel'); if (h) h.value = v; })();
         function setVoice(v){
             localStorage.setItem('salpimLiveVoice', v);
             if (typeof liveOn !== 'undefined' && liveOn && liveAwake) {
