@@ -83,12 +83,13 @@
             justify-content: center;
             align-items: center;
             position: relative;
-            padding: 12px;
+            padding: 4px;
         }
         svg#face-svg {
-            width: 90vw;
-            max-width: 440px;
-            max-height: 58vh;
+            width: 100%;
+            height: 100%;
+            max-width: none;
+            max-height: none;
             filter: drop-shadow(0 18px 35px rgba(0, 0, 0, 0.55));
         }
         .smooth {
@@ -170,7 +171,7 @@
         body { height: 100dvh; }
         #face-container { min-height: 0; min-width: 0; }
         /* 가로: 얼굴 왼쪽, 버튼 오른쪽 */
-        @media (orientation: landscape) and (max-height: 600px) {
+        @media (orientation: landscape) {
             body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto minmax(0, 1fr); }
             #topbar { grid-column: 1 / -1; padding: 5px 10px; }
             svg#face-svg { width: 100%; height: 100%; max-width: none; max-height: none; }
@@ -189,6 +190,9 @@
         .brain-btn { width: 62px; height: 62px; border-radius: 50%; border: 2px solid #334155; background: #1e293b; color: #f8fafc; font-size: 12px; font-weight: 700; }
         .brain-btn.active { border-color: #38bdf8; background: #0284c7; }
         body.face-only #face-container { padding-right: 78px; }
+        /* 손으로 90도 돌리기 (자동 회전이 꺼져 있을 때) */
+        body.rot90 { position: fixed; top: 0; left: 100vw; width: 100dvh; height: 100vw; transform: rotate(90deg); transform-origin: 0 0; }
+        body.rot90 svg#face-svg { width: 100%; height: 100%; max-width: none; max-height: none; }
     </style>
 </head>
 <body>
@@ -199,6 +203,7 @@
         </div>
         <div class="toolbar-actions">
             <button class="top-btn live-main" id="live-btn" onclick="toggleLive()">라이브 대화</button>
+            <button class="top-btn" id="rot-btn" onclick="toggleRotate()">화면 회전</button>
             <input type="password" id="api-key-input" placeholder="Gemini API 키 입력" />
             <button class="top-btn" onclick="saveApiKey()">키 저장</button>
             <button class="top-btn" id="cam-btn" onclick="toggleCamera()">카메라 미러링</button>
@@ -315,6 +320,7 @@
     </div>
 
 <script>
+function toggleRotate(){ document.body.classList.toggle('rot90'); }
     const MODEL = 'gemini-3.5-flash-lite';   // 빠른 대화용
     const BLE_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
     const BLE_RX_CHAR_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
