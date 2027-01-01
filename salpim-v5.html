@@ -290,7 +290,7 @@
             <input type="password" id="api-key-input" placeholder="Gemini API 키 입력" />
             <button class="top-btn" onclick="saveApiKey()">키 저장</button>
             <button class="top-btn" id="cam-btn" onclick="toggleCamera()">카메라 미러링</button>
-            <button class="top-btn" id="cam-switch-btn" onclick="switchCamera()" title="앞/뒤 카메라 바꾸기">카메라: 앞</button>
+            <button class="top-btn" id="cam-switch-btn" onclick="switchCamera()" title="누르면 앞/뒤 카메라를 바꿉니다">지금 앞카메라</button>
             <button class="top-btn" id="glasses-round-btn" onclick="toggleGlasses('round')" title="둥근 안경">안경</button>
             <button class="top-btn" id="glasses-sun-btn" onclick="toggleGlasses('sun')" title="선글라스">선글라스</button>
             <button class="top-btn" id="ble-btn" onclick="toggleBle()">BLE 연결</button>
@@ -740,7 +740,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         const pip = el('cam-pip');
         if (pip) pip.classList.toggle('front', camFacing === 'user');   // 앞카메라만 미리보기를 좌우 반전
         const sb = el('cam-switch-btn');
-        if (sb) sb.innerText = camFacing === 'environment' ? '카메라: 뒤' : '카메라: 앞';
+        if (sb) sb.innerText = camFacing === 'environment' ? '지금 뒷카메라' : '지금 앞카메라';
     }
 
     function camConstraints() {
@@ -1122,15 +1122,20 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 '모르는 것은 모른다고 하세요. 뉴스는 검색으로 확인한 것만 말하세요.',
                 '소리로 읽히므로 보통 2~3문장으로, 설명을 원하면 더 길게 답하세요. 목록이나 기호는 쓰지 마세요.',
                 '사진이 있으면 지금 눈에 보이는 장면입니다. 글씨를 읽을 때는 글자 그대로 정확하게 읽고 못 읽겠으면 솔직히 말하세요. 글씨가 좌우가 뒤집힌 거울 글씨처럼 보이면 거울 글씨 같다고 말하세요.',
-                '반드시 JSON으로만 답하세요. 형식: {"say":"대답","mood":"normal|happy|cry|curious|surprised|angry|sleep|thinking","action":"f|b|l|r|s"} 움직이라는 말이 없으면 action은 s입니다.'
+                '답은 사람에게 말하듯 자연스러운 문장으로만 하세요. mood, action, say 같은 표정·동작 이름이나 형식은 절대 말하지 마세요.'
             ].join(' ');
             const raw = await callBrain(`${sys} 현재 시각: ${new Date().toLocaleString('ko-KR')}`, promptText, snapshot(), wantsNews);
             const match = raw.match(/\{[\s\S]*\}/);
             let parsed = null;
             if (match) { try { parsed = JSON.parse(match[0]); } catch (e) { parsed = null; } }
             if (!parsed || typeof parsed !== 'object') {
-                const plain = (raw || '').replace(/```[a-z]*/g, '').replace(/[{}"]/g, ' ').trim();
+                // 혹시라도 say/mood/action 표시가 섞여 오면 읽기 전에 떼어 낸다
+                let plain = (raw || '').replace(/```[a-z]*/g, '').replace(/[{}"]/g, ' ').trim();
+                plain = plain.replace(/\b(mood|action|say)\s*:\s*[A-Za-z_]+\s*,?/gi, ' ').replace(/\s+/g, ' ').trim();
                 parsed = { say: plain || '응답을 이해하지 못했어요.' };
+            }
+            if (parsed.say) {
+                parsed.say = String(parsed.say).replace(/\b(mood|action|say)\s*:\s*[A-Za-z_]+\s*,?/gi, ' ').replace(/\s+/g, ' ').trim();
             }
             isThinking = false;
             chatHistory.push({ role: 'user', parts: [{ text: promptText }] },
@@ -1138,6 +1143,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             chatHistory.splice(0, chatHistory.length - 30);
             try { localStorage.setItem('salpimHistory', JSON.stringify(chatHistory)); } catch (e) {}
             if (parsed.mood) triggerMood(parsed.mood);
+            else if (parsed.say) moodFromText(parsed.say);
             if (['f', 'b', 'l', 'r'].includes(parsed.action)
                 && manualSeq === seqAtStart && !document.hidden) {
                 move(parsed.action);
