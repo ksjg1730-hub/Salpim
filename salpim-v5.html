@@ -324,7 +324,7 @@
             </select>
             <input type="password" id="api-key-input" placeholder="Gemini API 키 입력" />
             <button class="top-btn" onclick="saveApiKey()">키 저장</button>
-            <button class="top-btn" id="cam-btn" onclick="toggleCamera()">카메라 미러링</button>
+            <button class="top-btn" id="cam-btn" onclick="toggleCamera()">카메라 켜기</button>
             <button class="top-btn" id="cam-switch-btn" onclick="switchCamera()" title="누르면 앞/뒤 카메라를 바꿉니다">지금 앞카메라</button>
             <button class="top-btn" id="glasses-round-btn" onclick="toggleGlasses('round')" title="둥근 안경">안경</button>
             <button class="top-btn" id="glasses-sun-btn" onclick="toggleGlasses('sun')" title="선글라스">선글라스</button>
@@ -470,6 +470,7 @@
         <div class="btn-row">
             <button class="ctrl-btn talk-btn" id="listen-btn" onclick="toggleListen()">음성 듣기</button>
             <button class="ctrl-btn" id="snap-btn" onclick="snapPhoto()">사진 찍기</button>
+            <button class="ctrl-btn" id="mirror-btn" onclick="mirrorPhoto()">거울 글씨</button>
         </div>
         <div class="btn-row motors">
             <button class="ctrl-btn motor-btn" data-cmd="f">전진 (f)</button>
@@ -799,7 +800,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (!camActive) {
             camFacing = next;
             setCamUi();
-            showStatus((next === 'environment' ? '뒤카메라' : '앞카메라') + '로 바꿨어요. 카메라 미러링을 켜면 봐요');
+            showStatus((next === 'environment' ? '뒤카메라' : '앞카메라') + '로 바꿨어요. 카메라를 켜면 봐요');
             return;
         }
         camSwitching = true;
@@ -849,8 +850,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             pip.style.display = 'none';
             hideSeenFrame();
             btn.classList.remove('active');
-            btn.innerText = '카메라 미러링';
-            showStatus('카메라 미러링 꺼짐');
+            btn.innerText = '카메라 켜기';
+            showStatus('카메라 꺼짐');
             return;
         }
 
@@ -861,13 +862,13 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             pip.style.display = 'block';
             camActive = true;
             btn.classList.add('active');
-            btn.innerText = '미러링 끄기';
+            btn.innerText = '카메라 끄기';
             setCamUi();
             if (liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1) {
                 startLiveVision();
                 showStatus('시선 연결됨 — 라이브가 ' + camLabel() + '로 보고 있어요');
             } else {
-                showStatus('카메라 미러링 작동 중 (' + camLabel() + ' · 움직임/시선 반응)');
+                showStatus('카메라 작동 중 (' + camLabel() + ' · 움직임/시선 반응)');
             }
             clearInterval(qrTimer);
             qrTimer = setInterval(qrScanTick, 700);
@@ -1721,7 +1722,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (box) box.style.display = 'none';
     }
     function snapPhoto() {
-        if (!camActive) { showStatus('먼저 카메라 미러링을 켜 주세요'); return; }
+        if (!camActive) { showStatus('먼저 카메라를 켜 주세요'); return; }
         const video = el('cam-video');
         if (!video || !video.videoWidth) { showStatus('카메라 화면이 아직 안 나와요'); return; }
         const url = captureJpeg(LIVE_READ_W, LIVE_READ_Q, false);
@@ -1742,10 +1743,30 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
     }
 
+    // '거울 글씨' 한 번만: 지금 화면을 좌우 반전해 살핌이에게 한 장 보낸다
+    function mirrorPhoto() {
+        if (!camActive) { showStatus('먼저 카메라를 켜 주세요'); return; }
+        if (camFacing !== 'user') { showStatus('거울 글씨는 앞카메라에서만 돼요'); return; }
+        const video = el('cam-video');
+        if (!video || !video.videoWidth) { showStatus('카메라 화면이 아직 안 나와요'); return; }
+        const url = captureJpeg(LIVE_READ_W, LIVE_READ_Q, true);
+        if (!url) { showStatus('사진을 찍지 못했어요'); return; }
+        liveReadFlip = true;
+        if (liveReady()) {
+            liveSend({ realtimeInput: { video: { data: url, mimeType: 'image/jpeg' } } });
+            liveSend({ realtimeInput: { text: '지금 사진은 좌우가 뒤집힌 거울 글씨예요. 뒤집어서 읽어 주세요.' } });
+            liveLastFrameSentAt = Date.now();
+            liveReadBoostUntil = Date.now() + 1500;
+            showStatus('거울 글씨로 뒤집어서 보냈어요');
+        } else {
+            showStatus('사진을 찍었어요. 라이브 대화를 켜면 살핌이가 읽어요');
+        }
+    }
+
     // '글씨 읽기' 버튼과 음성 '읽어·글씨' 감지가 함께 쓰는 입구
     async function readTextNow(opts) {
         opts = opts || {};
-        if (!camActive) { showStatus('먼저 카메라 미러링을 켜 주세요'); return; }
+        if (!camActive) { showStatus('먼저 카메라를 켜 주세요'); return; }
         const key = apiKey || localStorage.getItem('salpimGeminiKey') || '';
         if (!key) { showStatus('먼저 제미나이 키를 저장해 주세요'); return; }
         if (textOcrBusy) return;
