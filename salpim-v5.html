@@ -185,12 +185,12 @@
         body.face-only #topbar, body.face-only #controls { display: none; }
         body.face-only svg#face-svg { width: 100%; height: 100%; max-width: none; max-height: none; }
         /* 얼굴 옆 AI 버튼 */
-        #face-container { padding-right: 78px; }
+        #face-container { padding-right: 0; }
         #cam-pip { right: auto; left: 12px; }
-        #brains { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; }
-        .brain-btn { width: 62px; height: 62px; border-radius: 50%; border: 2px solid #334155; background: #1e293b; color: #f8fafc; font-size: 12px; font-weight: 700; }
+        #brains { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; opacity: 0.82; }
+        .brain-btn { width: 46px; height: 46px; border-radius: 50%; border: 2px solid #334155; background: #1e293b; color: #f8fafc; font-size: 10px; font-weight: 700; }
         .brain-btn.active { border-color: #38bdf8; background: #0284c7; }
-        body.face-only #face-container { padding-right: 78px; }
+        body.face-only #face-container { padding-right: 0; }
         /* 손으로 90도 돌리기 (자동 회전이 꺼져 있을 때) */
         body.rot90 { position: fixed; top: 0; left: 100vw; width: 100dvh; height: 100vw; transform: rotate(90deg); transform-origin: 0 0; }
         body.rot90 svg#face-svg { width: 100%; height: 100%; max-width: none; max-height: none; }
@@ -224,7 +224,7 @@
     </div>
 
     <div id="face-container">
-        <svg id="face-svg" viewBox="0 0 320 260" xmlns="http://www.w3.org/2000/svg">
+        <svg id="face-svg" viewBox="14 14 292 228" xmlns="http://www.w3.org/2000/svg">
             <defs>
                 <linearGradient id="screenGrad" x1="0%" y1="0%" x2="0%" y2="100%">
                     <stop offset="0%" stop-color="#1e293b"/>
