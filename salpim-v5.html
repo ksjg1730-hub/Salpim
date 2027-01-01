@@ -1412,6 +1412,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     const LIVE_READ_RE = /(읽어|글씨|글자|뭐라고써|뭐라쓰|써있|적혀|적힌)/;
     // 해상도·품질: 대화 중 기본 프레임도 글씨를 읽을 수 있는 수준(1280px q0.8), 글씨 읽는 순간에는 최고(1920px q0.95)
     const LIVE_FRAME_W = 1280, LIVE_FRAME_Q = 0.8;
+    const LIVE_IDLE_FRAME_MS = 10000;   // 조용할 때 시선 프레임 간격(10초에 1장)
     const LIVE_READ_W = 1920, LIVE_READ_Q = 0.95;
     let liveLowLightHintAt = 0;
 
@@ -1481,29 +1482,18 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (!video || !video.videoWidth) return;
         const now = Date.now();
         const reading = now < liveReadBoostUntil;            // 글씨 읽기 요청 직후에는 고해상도
-        // 필요할 때만 찍는다: 조용히 있을 때는 프레임을 보내지 않고, 말을 시작할 때(liveSpeechStartFrame)·
-        // 글씨 읽기 때·카메라를 켜거나 바꿀 때 한 장만 보낸다.
-        if (!reading) {
-            if (liveLastFrameSentAt !== 0) return;           // 카메라를 켠 직후의 첫 한 장만 여기서 보낸다
-            liveVisionBusy = true;
-            try {
-                if (sendLiveFrame(LIVE_FRAME_W, LIVE_FRAME_Q, false)) liveLastFrameLuma = sampleLuma();
-            } catch (e) {
-            } finally {
-                liveVisionBusy = false;
-            }
-            return;
-        }
-        const luma = sampleLuma();
-        if (luma !== null && luma < 42 && now - liveLowLightHintAt > 12000) {
-            liveLowLightHintAt = now;
-            showStatus('어두워서 잘 안 보여요 — 조금 더 밝게, 가까이 보여 주세요');
-        }
+        // 기본은 10초에 한 장. 말을 시작할 때(liveSpeechStartFrame)·글씨 읽기 때·카메라를 켜거나 바꿀 때는 바로 한 장 더 보낸다.
+        if (!reading && liveLastFrameSentAt !== 0 && now - liveLastFrameSentAt < LIVE_IDLE_FRAME_MS) return;
         liveVisionBusy = true;
         try {
-            const flip = liveReadFlip;
-            if (sendLiveFrame(LIVE_READ_W, LIVE_READ_Q, flip)) {
-                liveLastFrameLuma = luma;
+            const flip = reading && liveReadFlip;
+            if (sendLiveFrame(reading ? LIVE_READ_W : LIVE_FRAME_W, reading ? LIVE_READ_Q : LIVE_FRAME_Q, flip)) {
+                liveLastFrameLuma = sampleLuma();
+                const luma = liveLastFrameLuma;
+                if (luma !== null && luma < 42 && now - liveLowLightHintAt > 12000) {
+                    liveLowLightHintAt = now;
+                    showStatus('어두워서 잘 안 보여요 — 조금 더 밝게, 가까이 보여 주세요');
+                }
             }
         } catch (e) {
             // 연결이 끊기거나 캡처에 실패하면 조용히 넘어간다
