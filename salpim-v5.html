@@ -137,6 +137,29 @@
             text-overflow: ellipsis;
             pointer-events: none;
         }
+        #qr-result {
+            position: absolute;
+            bottom: 52px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: none;
+            align-items: center;
+            gap: 8px;
+            max-width: 92%;
+            background: rgba(15, 23, 42, 0.94);
+            border: 1px solid rgba(56, 189, 248, 0.55);
+            color: #e2e8f0;
+            padding: 8px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            z-index: 5;
+        }
+        #qr-result-text {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 56vw;
+        }
         #controls {
             display: flex;
             flex-direction: column;
@@ -217,11 +240,11 @@
                 <option value="320">청록</option>
             </select>
             <select id="voice-sel" onchange="setVoice(this.value)" title="살핌이 목소리">
+                <option value="Autonoe" selected>부드러움 · Autonoe</option>
                 <option value="Aoede">밝음 · Aoede</option>
                 <option value="Leda">어림 · Leda</option>
                 <option value="Zephyr">맑음 · Zephyr</option>
                 <option value="Kore">또렷함 · Kore</option>
-                <option value="Autonoe">부드러움 · Autonoe</option>
                 <option value="Puck">발랄 · Puck</option>
                 <option value="Charon">차분 · Charon</option>
                 <option value="Fenrir">씩씩 · Fenrir</option>
@@ -230,6 +253,8 @@
             <input type="password" id="api-key-input" placeholder="Gemini API 키 입력" />
             <button class="top-btn" onclick="saveApiKey()">키 저장</button>
             <button class="top-btn" id="cam-btn" onclick="toggleCamera()">카메라 미러링</button>
+            <button class="top-btn" id="glasses-round-btn" onclick="toggleGlasses('round')" title="둥근 안경">안경</button>
+            <button class="top-btn" id="glasses-sun-btn" onclick="toggleGlasses('sun')" title="선글라스">선글라스</button>
             <button class="top-btn" id="ble-btn" onclick="toggleBle()">BLE 연결</button>
         </div>
     </div>
@@ -300,6 +325,27 @@
             <path id="tearR" class="smooth" d="M 224 146 Q 218 162 224 174 Q 230 162 224 146 Z" fill="#38bdf8" opacity="0"/>
             <path id="sweat" class="smooth" d="M 262 66 Q 256 80 262 88 Q 268 80 262 66 Z" fill="#7dd3fc" opacity="0"/>
 
+            <!-- 안경 (둥근) -->
+            <g id="glasses-round" style="display:none;">
+                <circle cx="105" cy="118" r="41" fill="rgba(255,255,255,0.10)" stroke="#111827" stroke-width="6"/>
+                <circle cx="215" cy="118" r="41" fill="rgba(255,255,255,0.10)" stroke="#111827" stroke-width="6"/>
+                <path d="M 146 112 Q 160 100 174 112" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+                <path d="M 64 110 L 30 102" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+                <path d="M 256 110 L 290 102" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+                <path d="M 84 100 Q 96 92 108 96" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+                <path d="M 194 100 Q 206 92 218 96" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+            </g>
+            <!-- 선글라스 -->
+            <g id="glasses-sun" style="display:none;">
+                <ellipse cx="105" cy="119" rx="42" ry="33" fill="#0b0f17" fill-opacity="0.86" stroke="#05070c" stroke-width="6"/>
+                <ellipse cx="215" cy="119" rx="42" ry="33" fill="#0b0f17" fill-opacity="0.86" stroke="#05070c" stroke-width="6"/>
+                <path d="M 145 108 Q 160 98 175 108" fill="none" stroke="#05070c" stroke-width="9" stroke-linecap="round"/>
+                <path d="M 63 108 L 30 100" fill="none" stroke="#05070c" stroke-width="7" stroke-linecap="round"/>
+                <path d="M 257 108 L 290 100" fill="none" stroke="#05070c" stroke-width="7" stroke-linecap="round"/>
+                <path d="M 78 104 Q 95 95 118 98" fill="none" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+                <path d="M 188 104 Q 205 95 228 98" fill="none" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+            </g>
+
             <!-- 입 -->
             <path id="mouth" class="smooth" d="M 134 172 Q 160 186 186 172" stroke="#e0f2fe" stroke-width="6" stroke-linecap="round" fill="none"/>
         </svg>
@@ -316,6 +362,11 @@
         <canvas id="cam-canvas" width="48" height="36" style="display:none;"></canvas>
 
         <div id="speech-bubble">"음성 듣기"를 눌러 말하거나 아래 버튼을 눌러보세요</div>
+        <div id="qr-result">
+            <span id="qr-result-text"></span>
+            <button id="qr-open-btn" class="top-btn" style="display:none;">열기</button>
+            <button id="qr-close-btn" class="top-btn" onclick="hideQr()">닫기</button>
+        </div>
     </div>
 
     <div id="controls">
@@ -343,7 +394,7 @@
     </div>
 
 <script>
-function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Aoede'; }
+function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe'; }
         function setHue(v){ localStorage.setItem('salpimHue', v); document.documentElement.style.setProperty('--hue', v + 'deg'); }
         (function(){ const v = localStorage.getItem('salpimHue') || '0'; document.documentElement.style.setProperty('--hue', v + 'deg'); const h = document.getElementById('hue-sel'); if (h) h.value = v; })();
         function setVoice(v){
@@ -406,6 +457,36 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let camActive = false;
     let camLoopTimer = null;
     let prevLuma = null;
+
+    // 라이브 시선(카메라 → 제미나이 라이브) 및 QR 판독 상태
+    let liveVisionTimer = null;
+    let liveVisionBusy = false;
+    let liveSetupDone = false;
+    let liveLastFrameLuma = null;
+    let liveLastFrameSentAt = 0;
+    let liveFrameCanvas = null;
+    let liveReadLastAt = 0;
+    let liveReadBoostUntil = 0;
+    let liveReadFlip = false;
+    let liveMirrorLastAt = 0;
+    let turnInText = '';
+    let qrTimer = null;
+    let qrBusy = false;
+    let qrDetector = null;
+    let qrDetectorChecked = false;
+    let jsQrLoading = null;
+    let qrCanvas = null;
+    let qrShownText = '';
+    let lastQrText = '';
+    let lastQrSeenAt = 0;
+    let lastQrAnnouncedAt = 0;
+    let qrNoSupportShown = false;
+
+    // 안경/선글라스 상태
+    let glassesMode = 'none';       // 'none' | 'round' | 'sun'
+    let glassesHoldUntil = 0;       // 직접 쓴 동안에는 자동 규칙이 덮지 않음
+    let lastGlassesChangeAt = 0;
+    let lastGlassesCmdAt = 0;
 
     const el = (id) => document.getElementById(id);
 
@@ -533,6 +614,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                     cheekOp: 0.18
                 });
         }
+        autoGlassesForMood(mood);
     }
 
     // 자동 눈 깜빡임
@@ -574,6 +656,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (camActive) {
             camActive = false;
             clearInterval(camLoopTimer);
+            clearInterval(qrTimer); qrTimer = null;
+            stopLiveVision();
+            hideQr(); lastQrText = ''; qrShownText = '';
             if (camStream) camStream.getTracks().forEach(t => t.stop());
             camStream = null;
             prevLuma = null;
@@ -591,7 +676,15 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             camActive = true;
             btn.classList.add('active');
             btn.innerText = '미러링 끄기';
-            showStatus('카메라 미러링 작동 중 (움직임/시선 반응)');
+            if (liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1) {
+                startLiveVision();
+                showStatus('시선 연결됨 — 라이브가 카메라로 보고 있어요');
+            } else {
+                showStatus('카메라 미러링 작동 중 (움직임/시선 반응)');
+            }
+            clearInterval(qrTimer);
+            qrTimer = setInterval(qrScanTick, 700);
+            qrScanTick();
 
             const canvas = el('cam-canvas');
             const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -784,10 +877,11 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         const video = el('cam-video');
         if (!camActive || !video.videoWidth) return null;
         const c = document.createElement('canvas');
-        c.width = 320;
-        c.height = Math.round(320 * video.videoHeight / video.videoWidth);
+        const w = brain === 'gemini' ? 1280 : 320;
+        c.width = w;
+        c.height = Math.round(w * video.videoHeight / video.videoWidth);
         c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
-        return c.toDataURL('image/jpeg', 0.7).split(',')[1];
+        return c.toDataURL('image/jpeg', brain === 'gemini' ? 0.85 : 0.7).split(',')[1];
     }
 
     async function postJson(url, headers, body) {
@@ -863,6 +957,10 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     // AI 호출
     async function askAI(promptText) {
         if (isThinking) return;
+        if (handleGlassesVoiceCommand(promptText)) {
+            speak(glassesMode === 'sun' ? '네, 선글라스 썼어요.' : glassesMode === 'round' ? '네, 둥근 안경 썼어요.' : '네, 안경 벗었어요.');
+            return;
+        }
         if (/노래\s*(해|불러|들려)/.test(promptText)) { sing(); return; }
         const wantsNews = /뉴스|속보|오늘.*(소식|날씨)/.test(promptText);
         if (wantsNews && brain === 'groq') { speak('뉴스는 제미나이나 클로드 버튼으로 물어봐 주세요.'); return; }
@@ -882,7 +980,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 '따뜻하고 똑똑한 친구처럼 존댓말로 대화하세요. 앞에서 한 이야기를 기억해 이어 가고, 질문에는 먼저 제대로 답한 뒤 필요하면 되물으세요.',
                 '모르는 것은 모른다고 하세요. 뉴스는 검색으로 확인한 것만 말하세요.',
                 '소리로 읽히므로 보통 2~3문장으로, 설명을 원하면 더 길게 답하세요. 목록이나 기호는 쓰지 마세요.',
-                '사진이 있으면 지금 눈에 보이는 장면입니다.',
+                '사진이 있으면 지금 눈에 보이는 장면입니다. 글씨를 읽을 때는 글자 그대로 정확하게 읽고 못 읽겠으면 솔직히 말하세요. 글씨가 좌우가 뒤집힌 거울 글씨처럼 보이면 거울 글씨 같다고 말하세요.',
                 '반드시 JSON으로만 답하세요. 형식: {"say":"대답","mood":"normal|happy|cry|curious|surprised|angry|sleep|thinking","action":"f|b|l|r|s"} 움직이라는 말이 없으면 action은 s입니다.'
             ].join(' ');
             const raw = await callBrain(`${sys} 현재 시각: ${new Date().toLocaleString('ko-KR')}`, promptText, snapshot(), wantsNews);
@@ -1165,11 +1263,328 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         else triggerMood('normal');
     }
 
+    // ===== 카메라 시선 (라이브 제미나이로 계속 보기·글씨·QR) =====
+    const LIVE_READ_RE = /(읽어|글씨|글자|뭐라고써|뭐라쓰|써있|적혀|적힌)/;
+
+    function liveSend(obj) {
+        if (!liveWs || liveWs.readyState !== 1) return false;
+        try { liveWs.send(JSON.stringify(obj)); return true; } catch (e) { return false; }
+    }
+
+    function captureJpeg(width, quality, flip) {
+        const video = el('cam-video');
+        if (!camActive || !video || !video.videoWidth) return null;
+        const c = liveFrameCanvas || (liveFrameCanvas = document.createElement('canvas'));
+        const h = Math.max(1, Math.round(width * video.videoHeight / video.videoWidth));
+        if (c.width !== width || c.height !== h) { c.width = width; c.height = h; }
+        const ctx = c.getContext('2d');
+        if (flip) {
+            // 거울 글씨: 좌우를 뒤집어서 보낸다
+            ctx.save();
+            ctx.translate(width, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(video, 0, 0, width, h);
+            ctx.restore();
+        } else {
+            ctx.drawImage(video, 0, 0, width, h);
+        }
+        const url = c.toDataURL('image/jpeg', quality);
+        const i = url.indexOf(',');
+        return i >= 0 ? url.slice(i + 1) : null;
+    }
+
+    function sampleLuma() {
+        const video = el('cam-video');
+        if (!video || !video.videoWidth) return null;
+        const c = el('cam-canvas');
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, 0, 0, 48, 36);
+        const d = ctx.getImageData(0, 0, 48, 36).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        return sum / (48 * 36);
+    }
+
+    function liveVisionTick() {
+        if (!liveOn || !liveAwake || !liveSetupDone || !liveWs || liveWs.readyState !== 1 || !camActive) {
+            stopLiveVision();
+            return;
+        }
+        if (liveVisionBusy) return;
+        const video = el('cam-video');
+        if (!video || !video.videoWidth) return;
+        const now = Date.now();
+        const reading = now < liveReadBoostUntil;            // 글씨 읽기 요청 직후에는 고해상도
+        const talking = now - lastVoiceAt < 8000;            // 말하는 중에는 1초에 1장
+        const due = reading ? 500 : (talking ? 1000 : 2500); // 조용할 때는 2.5초에 1장
+        const luma = sampleLuma();
+        const changed = luma !== null && liveLastFrameLuma !== null && Math.abs(luma - liveLastFrameLuma) > 12;
+        if (!reading && now - liveLastFrameSentAt < due && !(changed && now - liveLastFrameSentAt >= 1500)) return;
+        liveVisionBusy = true;
+        try {
+            const flip = reading && liveReadFlip;
+            const b64 = captureJpeg(reading ? 1600 : 960, reading ? 0.9 : 0.7, flip);
+            if (b64 && liveSend({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } })) {
+                liveLastFrameLuma = luma;
+                liveLastFrameSentAt = now;
+            }
+        } catch (e) {
+            // 연결이 끊기거나 캡처에 실패하면 조용히 넘어간다
+        } finally {
+            liveVisionBusy = false;
+        }
+    }
+
+    function startLiveVision() {
+        if (liveVisionTimer) return;
+        liveLastFrameLuma = null;
+        liveLastFrameSentAt = 0;
+        liveVisionTimer = setInterval(liveVisionTick, 500);
+        liveVisionTick();
+    }
+
+    function stopLiveVision() {
+        if (liveVisionTimer) { clearInterval(liveVisionTimer); liveVisionTimer = null; }
+        liveVisionBusy = false;
+        liveLastFrameLuma = null;
+    }
+
+    // 글씨를 읽어 달라는 말이 들리면 그 순간 고해상도(1600px, quality 0.9) 한 장을 보내고 잠깐 고해상도로 잇는다
+    // flip=true면 거울 글씨용으로 좌우를 뒤집어 보낸다
+    function sendLiveReadFrame(flip) {
+        if (!(liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1) || !camActive) return;
+        liveReadLastAt = Date.now();
+        liveReadBoostUntil = Date.now() + 1500;
+        if (flip) liveReadFlip = true;
+        if (Date.now() >= glassesHoldUntil) setGlasses('round', 'read');   // 글 읽을 때는 둥근 안경
+        try {
+            const b64 = captureJpeg(1600, 0.9, !!flip);
+            if (b64) liveSend({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } });
+        } catch (e) {}
+    }
+
+    // 거울에 비친 글씨: 좌우를 뒤집은 고해상도 프레임을 다시 보낸다
+    function sendLiveMirrorFrame() {
+        if (!(liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1) || !camActive) return;
+        liveMirrorLastAt = Date.now();
+        liveReadBoostUntil = Date.now() + 1500;
+        liveReadFlip = true;
+        try {
+            const b64 = captureJpeg(1600, 0.9, true);
+            if (b64) liveSend({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } });
+        } catch (e) {}
+    }
+
+    // ===== QR 코드 (브라우저에서 직접 판독: BarcodeDetector → jsQR) =====
+    function loadJsQr() {
+        if (window.jsQR) return Promise.resolve(true);
+        if (jsQrLoading) return jsQrLoading;
+        jsQrLoading = new Promise((resolve) => {
+            const urls = ['https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
+                          'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js'];
+            let i = 0;
+            const tryNext = () => {
+                if (i >= urls.length) { resolve(false); return; }
+                const sc = document.createElement('script');
+                sc.src = urls[i++];
+                sc.onload = () => resolve(!!window.jsQR);
+                sc.onerror = () => { try { sc.remove(); } catch (e) {} tryNext(); };
+                document.head.appendChild(sc);
+            };
+            tryNext();
+        });
+        return jsQrLoading;
+    }
+
+    async function qrDetect(video) {
+        if (!qrDetectorChecked) {
+            qrDetectorChecked = true;
+            try {
+                if ('BarcodeDetector' in window && window.BarcodeDetector.getSupportedFormats) {
+                    const formats = await window.BarcodeDetector.getSupportedFormats();
+                    if (formats && formats.indexOf('qr_code') >= 0) {
+                        qrDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
+                    }
+                }
+            } catch (e) { qrDetector = null; }
+        }
+        if (qrDetector) {
+            try {
+                const codes = await qrDetector.detect(video);
+                if (codes && codes.length) return String(codes[0].rawValue || '').trim();
+                return '';
+            } catch (e) { qrDetector = null; }   // 안 되면 jsQR로 넘어간다
+        }
+        const ok = await loadJsQr();
+        if (!ok || !window.jsQR) { qrNoSupport(); return null; }
+        if (!video.videoWidth) return '';
+        const w = Math.min(720, video.videoWidth);
+        const h = Math.max(1, Math.round(w * video.videoHeight / video.videoWidth));
+        const c = qrCanvas || (qrCanvas = document.createElement('canvas'));
+        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, 0, 0, w, h);
+        const img = ctx.getImageData(0, 0, w, h);
+        const res = window.jsQR(img.data, img.width, img.height);
+        return res && res.data ? String(res.data).trim() : '';
+    }
+
+    async function qrScanTick() {
+        if (!camActive || qrBusy) return;
+        const video = el('cam-video');
+        if (!video || !video.videoWidth) return;
+        qrBusy = true;
+        try {
+            const text = await qrDetect(video);
+            if (text === null) return;
+            const now = Date.now();
+            if (!text) {
+                if (qrShownText && now - lastQrSeenAt > 8000) hideQr();
+                return;
+            }
+            const gap = now - lastQrSeenAt;
+            lastQrSeenAt = now;
+            if (text !== qrShownText) showQr(text);
+            const fresh = (text !== lastQrText) || gap > 5000;
+            if (fresh && now - lastQrAnnouncedAt > 5000) {
+                lastQrText = text;
+                lastQrAnnouncedAt = now;
+                announceQrToLive(text);
+            }
+        } catch (e) {
+        } finally {
+            qrBusy = false;
+        }
+    }
+
+    function qrUrl(text) {
+        const t = String(text || '').trim();
+        if (/^https?:\/\//i.test(t)) return t;
+        if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(t)) return 'https://' + t;
+        return null;
+    }
+
+    function showQr(text) {
+        qrShownText = text;
+        const box = el('qr-result');
+        const span = el('qr-result-text');
+        const openBtn = el('qr-open-btn');
+        if (!box || !span || !openBtn) return;
+        const url = qrUrl(text);
+        span.textContent = 'QR: ' + text;
+        if (url) {
+            openBtn.style.display = '';
+            openBtn.onclick = () => {
+                if (window.confirm('이 링크를 열까요?\n' + url)) window.open(url, '_blank', 'noopener');
+            };
+        } else {
+            openBtn.style.display = 'none';
+            openBtn.onclick = null;
+        }
+        box.style.display = 'flex';
+    }
+
+    function hideQr() {
+        qrShownText = '';
+        const box = el('qr-result');
+        if (box) box.style.display = 'none';
+    }
+
+    function announceQrToLive(text) {
+        if (!(liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1)) return;
+        const url = qrUrl(text);
+        const msg = '방금 카메라에서 QR 코드를 읽었어요. 내용: ' + text + (url ? ' (링크예요)' : '');
+        liveSend({ realtimeInput: { text: msg } });
+    }
+
+    function qrNoSupport() {
+        if (qrNoSupportShown) return;
+        qrNoSupportShown = true;
+        showStatus('이 브라우저에서는 QR 코드를 읽을 수 없어요');
+    }
+
+    // ===== 안경/선글라스 =====
+    function setGlasses(mode, source) {
+        if (mode !== 'round' && mode !== 'sun') mode = 'none';
+        glassesMode = mode;
+        const r = el('glasses-round');
+        const s = el('glasses-sun');
+        if (r) r.style.display = mode === 'round' ? '' : 'none';
+        if (s) s.style.display = mode === 'sun' ? '' : 'none';
+        const rb = el('glasses-round-btn');
+        const sb = el('glasses-sun-btn');
+        if (rb) rb.classList.toggle('active', mode === 'round');
+        if (sb) sb.classList.toggle('active', mode === 'sun');
+        lastGlassesChangeAt = Date.now();
+        if (source === 'manual' || source === 'voice') {
+            glassesHoldUntil = Date.now() + 20000;
+            try { localStorage.setItem('salpimGlasses', mode); } catch (e) {}
+        } else if (source === 'read') {
+            glassesHoldUntil = Date.now() + 12000;
+        } else if (source === 'restore') {
+            try { localStorage.setItem('salpimGlasses', mode); } catch (e) {}
+        }
+    }
+
+    function toggleGlasses(kind) {
+        setGlasses(glassesMode === kind ? 'none' : kind, 'manual');
+        showStatus(glassesMode === 'round' ? '둥근 안경 썼어요' : glassesMode === 'sun' ? '선글라스 썼어요' : '안경 벗었어요');
+        resetIdleTimer();
+    }
+
+    // 기분에 따라 스스로 안경을 쓴다: 기쁨 → 선글라스, 생각·궁금(집중·관찰) → 둥근 안경, 그 외 → 벗음
+    function autoGlassesForMood(mood) {
+        if (Date.now() < glassesHoldUntil) return;   // 직접 쓴 안경은 잠시 유지
+        let want = 'none';
+        if (mood === 'happy') want = 'sun';
+        else if (mood === 'thinking' || mood === 'curious') want = 'round';
+        if (want === glassesMode) return;
+        if (Date.now() - lastGlassesChangeAt < 2500) return;   // 너무 자주 바뀌지 않게
+        setGlasses(want, 'auto');
+    }
+
+    // "안경 써", "선글라스 벗어" 같은 뚜렷한 말만 받는다
+    const GLASSES_ON_RE = /(써|쓰|껴|끼|착용)/;
+    const GLASSES_OFF_RE = /(안경|선글라스|썬글라스|썬글래시|썬그라스)(벗|빼|해제|꺼)/;
+    const GLASSES_SUN_RE = /(선글라스|썬글라스|썬글래시|썬그라스)/;
+    const GLASSES_ROUND_RE = /안경/;
+
+    function handleGlassesVoiceCommand(text) {
+        const flat = String(text || '').replace(/\s+/g, '');
+        if (!flat) return false;
+        const now = Date.now();
+        if (now - lastGlassesCmdAt < 3000) return false;
+        if (GLASSES_OFF_RE.test(flat)) {
+            lastGlassesCmdAt = now;
+            setGlasses('none', 'manual');
+            showStatus('안경 벗었어요');
+            return true;
+        }
+        if (GLASSES_SUN_RE.test(flat) && GLASSES_ON_RE.test(flat)) {
+            lastGlassesCmdAt = now;
+            setGlasses('sun', 'manual');
+            showStatus('선글라스 썼어요');
+            return true;
+        }
+        if (GLASSES_ROUND_RE.test(flat) && GLASSES_ON_RE.test(flat)) {
+            lastGlassesCmdAt = now;
+            setGlasses('round', 'manual');
+            showStatus('둥근 안경 썼어요');
+            return true;
+        }
+        return false;
+    }
+
     function handleLive(msg) {
         if (!msg || typeof msg !== 'object') return;
         if (msg.setupComplete) {
-            showStatus('듣고 있어요. 말해 보세요');
-            triggerMood('listening', '듣고 있어요...');
+            liveSetupDone = true;
+            if (camActive) {
+                startLiveVision();
+                triggerMood('listening', '시선 연결됨 — 듣고 있어요...');
+            } else {
+                triggerMood('listening', '듣고 있어요...');
+            }
             startMic();
             return;
         }
@@ -1181,7 +1596,16 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             liveMouth(false);
         }
         const it = (sc.inputTranscription || {}).text || '';
-        if (it) { lastVoiceAt = Date.now(); }
+        if (it) {
+            lastVoiceAt = Date.now();
+            turnInText = (turnInText + it).slice(-300);
+            handleGlassesVoiceCommand(turnInText);
+            const flatIn = turnInText.replace(/\s+/g, '');
+            const nowIn = Date.now();
+            const mirror = /거울/.test(flatIn);
+            if (LIVE_READ_RE.test(flatIn) && nowIn - liveReadLastAt > 5000) sendLiveReadFrame(mirror);
+            else if (mirror && !liveReadFlip && nowIn - liveMirrorLastAt > 5000) sendLiveMirrorFrame();
+        }
         const ot = (sc.outputTranscription || {}).text || '';
         if (ot) {
             lastVoiceAt = Date.now();
@@ -1203,6 +1627,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             if (el('speech-bubble') && liveText) showStatus(liveText.slice(0, 80));
             turnText = '';
             liveText = '';
+            turnInText = '';
+            liveReadFlip = false;
         }
     }
 
@@ -1241,6 +1667,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function stopWs() {
+        stopLiveVision();
+        liveSetupDone = false;
+        turnInText = '';
         liveSources.forEach(s => { try { s.stop(); } catch (e) {} });
         liveSources = [];
         liveMouth(false);
@@ -1312,18 +1741,21 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         livePlayHead = livePlayCtx.currentTime;
         const key = apiKey || localStorage.getItem('salpimGeminiKey') || '';
         const url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(key);
+        liveSetupDone = false;
+        turnInText = '';
         liveWs = new WebSocket(url);
         liveWs.onopen = () => {
             const setup = {
                 model: 'models/' + LIVE_MODEL,
-                systemInstruction: { parts: [{ text: '당신의 이름은 "살핌이"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다. 한국어 존댓말로, 소리로 듣기 좋게 2~3문장으로 짧고 다정하게 답하세요. 목록이나 기호는 쓰지 마세요.' }] },
+                systemInstruction: { parts: [{ text: '당신의 이름은 "살핌이"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다. 한국어 존댓말로, 소리로 듣기 좋게 2~3문장으로 짧고 다정하게 답하세요. 목록이나 기호는 쓰지 마세요. 카메라로 보이는 화면이 주기적으로 전달되면 그것을 보고 사물·사람·상황을 말해 줘. 보이지 않으면 모른다고 말해. 글씨를 읽을 때는 글자 그대로 정확하게 읽고 못 읽겠으면 솔직히 말해. 글씨가 좌우가 뒤집힌 거울 글씨처럼 보이면 사용자에게 거울 글씨 같다고 말해. QR 코드 내용을 들으면 읽은 내용을 사용자에게 그대로 알려 주고 링크면 링크라고 말해.' }] },
                 generationConfig: {
                     responseModalities: ['AUDIO'],
                     speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: liveVoice() } } },
                     thinkingConfig: { thinkingBudget: 0 }
                 },
                 inputAudioTranscription: {},
-                outputAudioTranscription: {}
+                outputAudioTranscription: {},
+                realtimeInputConfig: { turnCoverage: 'TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO' }
             };
             liveWs.send(JSON.stringify({ setup }));
         };
@@ -1348,6 +1780,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         clearTimeout(wakeTimer);
         clearInterval(liveWatchTimer);
         if (wakeRec) { try { wakeRec.stop(); } catch (e) {} }
+        stopLiveVision();
         stopMic();
         stopWs();
         showStatus('라이브 대화 꺼짐');
@@ -1374,6 +1807,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (apiKey) el('api-key-input').value = apiKey;
         bindMotorButtons();
         triggerMood('normal', '대기 중 (시뮬레이션 모드)');
+        const savedGlasses = localStorage.getItem('salpimGlasses');
+        if (savedGlasses === 'round' || savedGlasses === 'sun') setGlasses(savedGlasses, 'restore');
         scheduleBlink();
         resetIdleTimer();
     };
