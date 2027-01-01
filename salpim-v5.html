@@ -2106,7 +2106,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         liveWs.onopen = () => {
             const setup = {
                 model: 'models/' + LIVE_MODEL,
-                systemInstruction: { parts: [{ text: LIVE_SYSTEM }] },
+                systemInstruction: { parts: [{ text: LIVE_SYSTEM + '\n지금 시각은 ' + new Date().toLocaleString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long', hour: '2-digit', minute: '2-digit' }) + '(한국 시간)입니다. 날짜·요일·시각을 물으면 이 시각을 기준으로 정확히 답하세요.' }] },
                 generationConfig: {
                     responseModalities: ['AUDIO'],
                     speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: liveVoice() } } },
