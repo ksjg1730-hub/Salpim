@@ -333,7 +333,16 @@
 
 <script>
 function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Aoede'; }
-        function setVoice(v){ localStorage.setItem('salpimLiveVoice', v); showStatus('목소리를 ' + v + '로 바꿨어요. 라이브를 다시 켜면 들려요'); }
+        function setVoice(v){
+            localStorage.setItem('salpimLiveVoice', v);
+            if (typeof liveOn !== 'undefined' && liveOn && liveAwake) {
+                stopWs();
+                showStatus('목소리를 ' + v + '로 바꿨어요. 다시 연결하는 중...');
+                wakeLive();
+            } else {
+                showStatus('목소리를 ' + v + '로 바꿨어요. "살피야"라고 부르면 이 목소리로 대답니다');
+            }
+        }
         (function(){ const s = document.getElementById('voice-sel'); if (s) s.value = liveVoice(); })();
 function toggleRotate(){ document.body.classList.toggle('rot90'); }
     const MODEL = 'gemini-3.5-flash-lite';   // 빠른 대화용
@@ -1285,7 +1294,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         lastVoiceAt = Date.now();
         liveText = ''; turnText = '';
         setLiveBtn();
-        showStatus('라이브 연결 중...');
+        showStatus('라이브 연결 중... 목소리 ' + liveVoice());
         try { await livePlayCtx.resume(); } catch (e) {}
         livePlayHead = livePlayCtx.currentTime;
         const key = apiKey || localStorage.getItem('salpimGeminiKey') || '';
