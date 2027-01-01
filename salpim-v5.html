@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>살핌이 (Salpimi) 얼굴 UI v6</title>
     <style>
+        /* 얼굴 색 팔레트: 밝은 파스텔 바탕 + 어두운 잉크색 눈·눈썹·입 */
+        :root {
+            --face-bg: #bae6fd;
+            --face-bg2: #7dd3fc;
+            --face-ink: #0b2545;
+            --face-accent: #0369a1;
+            --face-sclera: #ffffff;
+            --hue: 0deg;
+        }
         * { box-sizing: border-box; }
         body {
             margin: 0;
@@ -91,8 +100,7 @@
             height: 100%;
             max-width: none;
             max-height: none;
-            filter: hue-rotate(var(--hue, 0deg)) drop-shadow(0 18px 35px rgba(0, 0, 0, 0.55));
-            transition: filter 0.3s;
+            filter: drop-shadow(0 18px 35px rgba(0, 0, 0, 0.55));
         }
         #hue-sel { background:#11151b; border:1px solid #334155; color:#e2e8f0; padding:6px 8px; border-radius:8px; font-size:12px; }
         .smooth {
@@ -118,8 +126,9 @@
             width: 100%;
             height: 100%;
             object-fit: cover;
-            transform: scaleX(-1);
         }
+        /* 앞카메라일 때만 좌우 반전(거울처럼) — 뒤카메라는 그대로 보여 준다 */
+        #cam-pip.front #cam-video { transform: scaleX(-1); }
         #speech-bubble {
             position: absolute;
             bottom: 12px;
@@ -136,6 +145,33 @@
             overflow: hidden;
             text-overflow: ellipsis;
             pointer-events: none;
+        }
+        #text-result {
+            position: absolute;
+            bottom: 98px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: none;
+            align-items: flex-start;
+            gap: 8px;
+            max-width: 92%;
+            max-height: 28vh;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid rgba(52, 211, 153, 0.6);
+            color: #e2e8f0;
+            padding: 8px 12px;
+            border-radius: 12px;
+            font-size: 13px;
+            line-height: 1.45;
+            z-index: 6;
+        }
+        #text-result-text {
+            white-space: pre-wrap;
+            overflow-y: auto;
+            max-height: 24vh;
+            max-width: 68vw;
+            user-select: text;
+            -webkit-user-select: text;
         }
         #qr-result {
             position: absolute;
@@ -229,6 +265,7 @@
         </div>
         <div class="toolbar-actions">
             <button class="top-btn live-main" id="live-btn" onclick="toggleLive()">라이브 대화</button>
+            <button class="top-btn" id="read-text-btn" onclick="readTextNow()" title="보이는 글씨를 읽어요">글씨 읽기</button>
             <button class="top-btn" id="rot-btn" onclick="toggleRotate()">화면 회전</button>
             <select id="hue-sel" onchange="setHue(this.value)" title="살핌이 얼굴색">
                 <option value="0">파랑</option>
@@ -253,6 +290,7 @@
             <input type="password" id="api-key-input" placeholder="Gemini API 키 입력" />
             <button class="top-btn" onclick="saveApiKey()">키 저장</button>
             <button class="top-btn" id="cam-btn" onclick="toggleCamera()">카메라 미러링</button>
+            <button class="top-btn" id="cam-switch-btn" onclick="switchCamera()" title="앞/뒤 카메라 바꾸기">카메라: 앞</button>
             <button class="top-btn" id="glasses-round-btn" onclick="toggleGlasses('round')" title="둥근 안경">안경</button>
             <button class="top-btn" id="glasses-sun-btn" onclick="toggleGlasses('sun')" title="선글라스">선글라스</button>
             <button class="top-btn" id="ble-btn" onclick="toggleBle()">BLE 연결</button>
@@ -263,12 +301,12 @@
         <svg id="face-svg" viewBox="14 14 292 228" xmlns="http://www.w3.org/2000/svg">
             <defs>
                 <linearGradient id="screenGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stop-color="#1e293b"/>
-                    <stop offset="100%" stop-color="#0f172a"/>
+                    <stop offset="0%" stop-color="var(--face-bg2)"/>
+                    <stop offset="100%" stop-color="var(--face-bg)"/>
                 </linearGradient>
                 <radialGradient id="eyeGlow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35"/>
-                    <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+                    <stop offset="0%" stop-color="var(--face-accent)" stop-opacity="0.30"/>
+                    <stop offset="100%" stop-color="var(--face-accent)" stop-opacity="0"/>
                 </radialGradient>
                 <clipPath id="eyeClipL">
                     <ellipse cx="105" cy="118" rx="28" ry="30"/>
@@ -279,8 +317,8 @@
             </defs>
 
             <!-- 외곽 로봇 헤드 프레임 -->
-            <rect x="20" y="20" width="280" height="215" rx="56" fill="url(#screenGrad)" stroke="#334155" stroke-width="5"/>
-            <rect x="34" y="34" width="252" height="187" rx="44" fill="#090d14" stroke="#1e293b" stroke-width="2"/>
+            <rect x="20" y="20" width="280" height="215" rx="56" fill="url(#screenGrad)" stroke="var(--face-accent)" stroke-width="5"/>
+            <rect x="34" y="34" width="252" height="187" rx="44" fill="var(--face-bg)" stroke="var(--face-accent)" stroke-opacity="0.35" stroke-width="2"/>
 
             <!-- 은은한 글로우 -->
             <circle cx="105" cy="118" r="46" fill="url(#eyeGlow)"/>
@@ -291,63 +329,73 @@
             <ellipse id="cheekR" class="smooth" cx="248" cy="156" rx="18" ry="9" fill="#fb7185" opacity="0.18"/>
 
             <!-- 눈썹 -->
-            <path id="browL" class="smooth" d="M 80 78 Q 105 70 130 78" stroke="#7dd3fc" stroke-width="6" stroke-linecap="round" fill="none"/>
-            <path id="browR" class="smooth" d="M 190 78 Q 215 70 240 78" stroke="#7dd3fc" stroke-width="6" stroke-linecap="round" fill="none"/>
+            <path id="browL" class="smooth" d="M 80 78 Q 105 70 130 78" stroke="var(--face-ink)" stroke-width="6" stroke-linecap="round" fill="none"/>
+            <path id="browR" class="smooth" d="M 190 78 Q 215 70 240 78" stroke="var(--face-ink)" stroke-width="6" stroke-linecap="round" fill="none"/>
 
             <!-- 왼쪽 눈 -->
             <g clip-path="url(#eyeClipL)">
-                <ellipse id="scleraL" class="smooth" cx="105" cy="118" rx="26" ry="28" fill="#e0f2fe"/>
+                <ellipse id="scleraL" class="smooth" cx="105" cy="118" rx="26" ry="28" fill="var(--face-sclera)" stroke="var(--face-ink)" stroke-opacity="0.35" stroke-width="2"/>
                 <g id="pupilGroupL" class="pupil-smooth">
-                    <circle id="pupilL" class="smooth" cx="105" cy="118" r="13" fill="#0f172a"/>
+                    <circle id="pupilL" class="smooth" cx="105" cy="118" r="13" fill="var(--face-ink)"/>
                     <circle cx="100" cy="112" r="5" fill="#ffffff"/>
-                    <circle cx="111" cy="123" r="2.5" fill="#7dd3fc"/>
+                    <circle cx="111" cy="123" r="2.5" fill="var(--face-accent)"/>
                 </g>
                 <!-- 눈꺼풀 -->
-                <rect id="lidL" class="smooth" x="72" y="84" width="66" height="0" fill="#090d14"/>
-                <rect id="lidBotL" class="smooth" x="72" y="152" width="66" height="0" fill="#090d14"/>
+                <rect id="lidL" class="smooth" x="72" y="84" width="66" height="0" fill="var(--face-bg)"/>
+                <rect id="lidBotL" class="smooth" x="72" y="152" width="66" height="0" fill="var(--face-bg)"/>
             </g>
 
             <!-- 오른쪽 눈 -->
             <g clip-path="url(#eyeClipR)">
-                <ellipse id="scleraR" class="smooth" cx="215" cy="118" rx="26" ry="28" fill="#e0f2fe"/>
+                <ellipse id="scleraR" class="smooth" cx="215" cy="118" rx="26" ry="28" fill="var(--face-sclera)" stroke="var(--face-ink)" stroke-opacity="0.35" stroke-width="2"/>
                 <g id="pupilGroupR" class="pupil-smooth">
-                    <circle id="pupilR" class="smooth" cx="215" cy="118" r="13" fill="#0f172a"/>
+                    <circle id="pupilR" class="smooth" cx="215" cy="118" r="13" fill="var(--face-ink)"/>
                     <circle cx="210" cy="112" r="5" fill="#ffffff"/>
-                    <circle cx="221" cy="123" r="2.5" fill="#7dd3fc"/>
+                    <circle cx="221" cy="123" r="2.5" fill="var(--face-accent)"/>
                 </g>
                 <!-- 눈꺼풀 -->
-                <rect id="lidR" class="smooth" x="182" y="84" width="66" height="0" fill="#090d14"/>
-                <rect id="lidBotR" class="smooth" x="182" y="152" width="66" height="0" fill="#090d14"/>
+                <rect id="lidR" class="smooth" x="182" y="84" width="66" height="0" fill="var(--face-bg)"/>
+                <rect id="lidBotR" class="smooth" x="182" y="152" width="66" height="0" fill="var(--face-bg)"/>
             </g>
 
             <!-- 눈물 / 땀 이펙트 -->
-            <path id="tearL" class="smooth" d="M 96 146 Q 90 162 96 174 Q 102 162 96 146 Z" fill="#38bdf8" opacity="0"/>
-            <path id="tearR" class="smooth" d="M 224 146 Q 218 162 224 174 Q 230 162 224 146 Z" fill="#38bdf8" opacity="0"/>
-            <path id="sweat" class="smooth" d="M 262 66 Q 256 80 262 88 Q 268 80 262 66 Z" fill="#7dd3fc" opacity="0"/>
+            <path id="tearL" class="smooth" d="M 96 146 Q 90 162 96 174 Q 102 162 96 146 Z" fill="var(--face-accent)" opacity="0"/>
+            <path id="tearR" class="smooth" d="M 224 146 Q 218 162 224 174 Q 230 162 224 146 Z" fill="var(--face-accent)" opacity="0"/>
+            <path id="sweat" class="smooth" d="M 262 66 Q 256 80 262 88 Q 268 80 262 66 Z" fill="var(--face-accent)" opacity="0"/>
 
             <!-- 안경 (둥근) -->
             <g id="glasses-round" style="display:none;">
-                <circle cx="105" cy="118" r="41" fill="rgba(255,255,255,0.10)" stroke="#111827" stroke-width="6"/>
-                <circle cx="215" cy="118" r="41" fill="rgba(255,255,255,0.10)" stroke="#111827" stroke-width="6"/>
-                <path d="M 146 112 Q 160 100 174 112" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
-                <path d="M 64 110 L 30 102" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
-                <path d="M 256 110 L 290 102" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
-                <path d="M 84 100 Q 96 92 108 96" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
-                <path d="M 194 100 Q 206 92 218 96" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+                <circle cx="105" cy="118" r="41" fill="rgba(255,255,255,0.14)" stroke="#1f2937" stroke-width="13"/>
+                <circle cx="215" cy="118" r="41" fill="rgba(255,255,255,0.14)" stroke="#1f2937" stroke-width="13"/>
+                <path d="M 146 112 Q 160 100 174 112" fill="none" stroke="#1f2937" stroke-width="13" stroke-linecap="round"/>
+                <path d="M 64 110 L 30 102" fill="none" stroke="#1f2937" stroke-width="13" stroke-linecap="round"/>
+                <path d="M 256 110 L 290 102" fill="none" stroke="#1f2937" stroke-width="13" stroke-linecap="round"/>
+                <circle cx="105" cy="118" r="41" fill="none" stroke="#ffffff" stroke-width="7"/>
+                <circle cx="215" cy="118" r="41" fill="none" stroke="#ffffff" stroke-width="7"/>
+                <path d="M 146 112 Q 160 100 174 112" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+                <path d="M 64 110 L 30 102" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+                <path d="M 256 110 L 290 102" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+                <path d="M 78 96 Q 90 86 104 90" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
+                <path d="M 188 96 Q 200 86 214 90" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
             </g>
             <!-- 선글라스 -->
             <g id="glasses-sun" style="display:none;">
-                <ellipse cx="105" cy="119" rx="42" ry="33" fill="#0b0f17" fill-opacity="0.86" stroke="#05070c" stroke-width="6"/>
-                <ellipse cx="215" cy="119" rx="42" ry="33" fill="#0b0f17" fill-opacity="0.86" stroke="#05070c" stroke-width="6"/>
-                <path d="M 145 108 Q 160 98 175 108" fill="none" stroke="#05070c" stroke-width="9" stroke-linecap="round"/>
-                <path d="M 63 108 L 30 100" fill="none" stroke="#05070c" stroke-width="7" stroke-linecap="round"/>
-                <path d="M 257 108 L 290 100" fill="none" stroke="#05070c" stroke-width="7" stroke-linecap="round"/>
-                <path d="M 78 104 Q 95 95 118 98" fill="none" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
-                <path d="M 188 104 Q 205 95 228 98" fill="none" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+                <ellipse cx="105" cy="119" rx="42" ry="33" fill="#111827" fill-opacity="0.80" stroke="#111827" stroke-width="13"/>
+                <ellipse cx="215" cy="119" rx="42" ry="33" fill="#111827" fill-opacity="0.80" stroke="#111827" stroke-width="13"/>
+                <path d="M 145 108 Q 160 98 175 108" fill="none" stroke="#111827" stroke-width="14" stroke-linecap="round"/>
+                <path d="M 63 108 L 30 100" fill="none" stroke="#111827" stroke-width="13" stroke-linecap="round"/>
+                <path d="M 257 108 L 290 100" fill="none" stroke="#111827" stroke-width="13" stroke-linecap="round"/>
+                <ellipse cx="105" cy="119" rx="42" ry="33" fill="none" stroke="#f59e0b" stroke-width="6"/>
+                <ellipse cx="215" cy="119" rx="42" ry="33" fill="none" stroke="#f59e0b" stroke-width="6"/>
+                <path d="M 145 108 Q 160 98 175 108" fill="none" stroke="#f59e0b" stroke-width="6" stroke-linecap="round"/>
+                <path d="M 63 108 L 30 100" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linecap="round"/>
+                <path d="M 257 108 L 290 100" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linecap="round"/>
+                <path d="M 78 104 Q 95 93 120 96" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
+                <path d="M 188 104 Q 205 93 230 96" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
             </g>
 
             <!-- 입 -->
-            <path id="mouth" class="smooth" d="M 134 172 Q 160 186 186 172" stroke="#e0f2fe" stroke-width="6" stroke-linecap="round" fill="none"/>
+            <path id="mouth" class="smooth" d="M 134 172 Q 160 186 186 172" stroke="var(--face-ink)" stroke-width="6" stroke-linecap="round" fill="none"/>
         </svg>
 
         <div id="brains">
@@ -366,6 +414,11 @@
             <span id="qr-result-text"></span>
             <button id="qr-open-btn" class="top-btn" style="display:none;">열기</button>
             <button id="qr-close-btn" class="top-btn" onclick="hideQr()">닫기</button>
+        </div>
+        <div id="text-result">
+            <span id="text-result-text"></span>
+            <button class="top-btn" id="text-result-speak-btn" onclick="speakTextResult()">읽어 주기</button>
+            <button class="top-btn" id="text-result-close-btn" onclick="hideTextResult()">닫기</button>
         </div>
     </div>
 
@@ -395,8 +448,32 @@
 
 <script>
 function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe'; }
-        function setHue(v){ localStorage.setItem('salpimHue', v); document.documentElement.style.setProperty('--hue', v + 'deg'); }
-        (function(){ const v = localStorage.getItem('salpimHue') || '0'; document.documentElement.style.setProperty('--hue', v + 'deg'); const h = document.getElementById('hue-sel'); if (h) h.value = v; })();
+        // 얼굴 색 팔레트: 밝은 파스텔 바탕(단색·옅은 그라데이션) + 어두운 잉크색 눈·눈썹·입
+        const FACE_PALETTES = {
+            '0':   { bg: '#bae6fd', bg2: '#7dd3fc', ink: '#0b2545', accent: '#0369a1', sclera: '#ffffff' },   // 파랑(하늘색)
+            '50':  { bg: '#d9f99d', bg2: '#bef264', ink: '#1a2e05', accent: '#3f6212', sclera: '#ffffff' },   // 초록(연두)
+            '110': { bg: '#fef08a', bg2: '#fde047', ink: '#3b2f00', accent: '#854d0e', sclera: '#ffffff' },   // 노랑
+            '160': { bg: '#fed7aa', bg2: '#fdba74', ink: '#431407', accent: '#9a3412', sclera: '#ffffff' },   // 주황
+            '230': { bg: '#fbcfe8', bg2: '#f9a8d4', ink: '#500724', accent: '#9d174d', sclera: '#ffffff' },   // 분홍
+            '280': { bg: '#ddd6fe', bg2: '#c4b5fd', ink: '#2e1065', accent: '#5b21b6', sclera: '#ffffff' },   // 보라
+            '320': { bg: '#99f6e4', bg2: '#5eead4', ink: '#134e4a', accent: '#0f766e', sclera: '#ffffff' }    // 청록
+        };
+        function applyFacePalette(v) {
+            const p = FACE_PALETTES[String(v)] || FACE_PALETTES['0'];
+            const r = document.documentElement.style;
+            r.setProperty('--face-bg', p.bg);
+            r.setProperty('--face-bg2', p.bg2);
+            r.setProperty('--face-ink', p.ink);
+            r.setProperty('--face-accent', p.accent);
+            r.setProperty('--face-sclera', p.sclera);
+            document.body.setAttribute('data-hue', String(v));
+        }
+        function setHue(v){
+            if (!FACE_PALETTES[String(v)]) v = '0';
+            localStorage.setItem('salpimHue', v);
+            applyFacePalette(v);
+        }
+        (function(){ const v = localStorage.getItem('salpimHue') || '0'; applyFacePalette(v); const h = document.getElementById('hue-sel'); if (h) h.value = v; })();
         function setVoice(v){
             localStorage.setItem('salpimLiveVoice', v);
             if (typeof liveOn !== 'undefined' && liveOn && liveAwake) {
@@ -457,6 +534,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let camActive = false;
     let camLoopTimer = null;
     let prevLuma = null;
+    let camFacing = 'user';          // 'user' 앞카메라(기본) | 'environment' 뒤카메라
+    let camSwitching = false;
 
     // 라이브 시선(카메라 → 제미나이 라이브) 및 QR 판독 상태
     let liveVisionTimer = null;
@@ -469,6 +548,13 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let liveReadBoostUntil = 0;
     let liveReadFlip = false;
     let liveMirrorLastAt = 0;
+    let liveSpeechFrameAt = 0;      // 발화 시작 때 보낸 프레임 시각
+    let liveSpeechPeakAt = 0;       // 마지막으로 말소리가 잡힌 시각
+    let readBurstUntil = 0;         // 글씨 읽기 버튼의 연속 프레임 전송 종료 시각
+    let readBurstTimer = null;
+    let textOcrBusy = false;        // 스틸 OCR 호출 진행 중
+    let lastReadTextAt = 0;
+    let textResultText = '';
     let turnInText = '';
     let qrTimer = null;
     let qrBusy = false;
@@ -648,6 +734,59 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     // 카메라 미러링 (간이 밝기/움직임 반응)
+    function camLabel() { return camFacing === 'environment' ? '뒤카메라' : '앞카메라'; }
+
+    function setCamUi() {
+        const pip = el('cam-pip');
+        if (pip) pip.classList.toggle('front', camFacing === 'user');   // 앞카메라만 미리보기를 좌우 반전
+        const sb = el('cam-switch-btn');
+        if (sb) sb.innerText = camFacing === 'environment' ? '카메라: 뒤' : '카메라: 앞';
+    }
+
+    function camConstraints() {
+        return { video: { facingMode: camFacing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false };
+    }
+
+    // 앞/뒤 카메라 전환: 새 스트림을 먼저 열고 성공하면 기존 트랙을 끈다 (시선·QR 타이머는 그대로 새 영상으로 동작)
+    async function switchCamera() {
+        if (camSwitching) return;
+        const next = camFacing === 'user' ? 'environment' : 'user';
+        if (!camActive) {
+            camFacing = next;
+            setCamUi();
+            showStatus((next === 'environment' ? '뒤카메라' : '앞카메라') + '로 바꿨어요. 카메라 미러링을 켜면 봐요');
+            return;
+        }
+        camSwitching = true;
+        try {
+            const oldFacing = camFacing;
+            camFacing = next;
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia(camConstraints());
+            } catch (e) {
+                camFacing = oldFacing;
+                setCamUi();
+                showStatus('카메라를 바꾸지 못했어요');
+                return;
+            }
+            const old = camStream;
+            camStream = stream;
+            const video = el('cam-video');
+            if (video) video.srcObject = stream;
+            if (old) old.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+            setCamUi();
+            liveLastFrameLuma = null;
+            liveLastFrameSentAt = 0;
+            showStatus((camFacing === 'environment' ? '뒤카메라' : '앞카메라') + '로 보고 있어요');
+            if (liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1) {
+                setTimeout(() => { liveVisionTick(); }, 400);
+            }
+        } finally {
+            camSwitching = false;
+        }
+    }
+
     async function toggleCamera() {
         const btn = el('cam-btn');
         const pip = el('cam-pip');
@@ -670,17 +809,19 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
 
         try {
-            camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+            // 사물·글씨를 또렷이 보기 위해 1920x1080을 요청한다 (기기가 못 하면 가까운 해상도로 자동 협상)
+            camStream = await navigator.mediaDevices.getUserMedia(camConstraints());
             video.srcObject = camStream;
             pip.style.display = 'block';
             camActive = true;
             btn.classList.add('active');
             btn.innerText = '미러링 끄기';
+            setCamUi();
             if (liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1) {
                 startLiveVision();
-                showStatus('시선 연결됨 — 라이브가 카메라로 보고 있어요');
+                showStatus('시선 연결됨 — 라이브가 ' + camLabel() + '로 보고 있어요');
             } else {
-                showStatus('카메라 미러링 작동 중 (움직임/시선 반응)');
+                showStatus('카메라 미러링 작동 중 (' + camLabel() + ' · 움직임/시선 반응)');
             }
             clearInterval(qrTimer);
             qrTimer = setInterval(qrScanTick, 700);
@@ -1174,6 +1315,10 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
 
     // ===== v6: 제미나이 라이브 음성 대화 + "살피야" 호출어 =====
     const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-12-2025';
+    const LIVE_SYSTEM = '당신의 이름은 "살핌이"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다. 한국어 존댓말로, 소리로 듣기 좋게 다정하게 답하세요. 목록이나 기호는 쓰지 마세요. 보통은 2~3문장으로 짧게 답하되, 글씨를 읽어 달라는 요청에는 읽어야 할 글자가 다 들어갈 때까지 이어서 읽어도 됩니다. ' +
+        '카메라로 보이는 화면이 전달되면 그것을 보고 사물·사람·상황을 말해 줘. 사용자가 무언가를 보여 주며 물으면 사물의 이름을 먼저 말하고, 이름이 확실하지 않으면 보이는 색·모양·무늬를 솔직하게 묘사하세요. 보이지 않으면 모른다고 말해. ' +
+        '글씨를 읽을 때는 큰 글씨부터 또박또박, 원래 문자 그대로 읽고, 읽을 수 있는 부분까지만 솔직하게 읽어. 한글뿐 아니라 영어·일본어·한자 등 다른 언어도 원래 문자로 읽어. 글자가 너무 작거나 흔들려 못 읽겠으면 무엇을 하면 되는지 바로 알려 줘. 화면 글씨면 주사선·무아레가 생기니 조금 멀어지거나 각도를 살짝 틀어 보라고, 종이면 조금 가까이 대 달라고 말해. 글씨가 좌우가 뒤집힌 거울 글씨처럼 보이면 사용자에게 거울 글씨 같다고 말해. ' +
+        'QR 코드 내용을 들으면 읽은 내용을 사용자에게 그대로 알려 주고 링크면 링크라고 말해.';
     const LIVE_STOP_MS = 60000;                       // 1분 조용하면 잠들기
     const WAKE_RE = /(살피|살핌|살찌|삼피|살비|알피|삶피|살표)/;
     let liveOn = false;       // 라이브 대화 켜짐 (대기 포함)
@@ -1265,10 +1410,18 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
 
     // ===== 카메라 시선 (라이브 제미나이로 계속 보기·글씨·QR) =====
     const LIVE_READ_RE = /(읽어|글씨|글자|뭐라고써|뭐라쓰|써있|적혀|적힌)/;
+    // 해상도·품질: 대화 중 기본 프레임도 글씨를 읽을 수 있는 수준(1280px q0.8), 글씨 읽는 순간에는 최고(1920px q0.95)
+    const LIVE_FRAME_W = 1280, LIVE_FRAME_Q = 0.8;
+    const LIVE_READ_W = 1920, LIVE_READ_Q = 0.95;
+    let liveLowLightHintAt = 0;
 
     function liveSend(obj) {
         if (!liveWs || liveWs.readyState !== 1) return false;
         try { liveWs.send(JSON.stringify(obj)); return true; } catch (e) { return false; }
+    }
+
+    function liveReady() {
+        return !!(liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1);
     }
 
     function captureJpeg(width, quality, flip) {
@@ -1278,8 +1431,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         const h = Math.max(1, Math.round(width * video.videoHeight / video.videoWidth));
         if (c.width !== width || c.height !== h) { c.width = width; c.height = h; }
         const ctx = c.getContext('2d');
-        if (flip) {
-            // 거울 글씨: 좌우를 뒤집어서 보낸다
+        if (flip && camFacing === 'user') {
+            // 거울 글씨: 앞카메라에서 좌우를 뒤집어서 보낸다 (뒤카메라는 거울이 아니라 그대로)
             ctx.save();
             ctx.translate(width, 0);
             ctx.scale(-1, 1);
@@ -1305,28 +1458,43 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         return sum / (48 * 36);
     }
 
+    function sendLiveFrame(width, quality, flip) {
+        if (!camActive) return false;
+        try {
+            const b64 = captureJpeg(width, quality, !!flip);
+            if (!b64) return false;
+            if (liveSend({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } })) {
+                liveLastFrameSentAt = Date.now();
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
     function liveVisionTick() {
-        if (!liveOn || !liveAwake || !liveSetupDone || !liveWs || liveWs.readyState !== 1 || !camActive) {
+        if (!liveReady() || !camActive) {
             stopLiveVision();
             return;
         }
-        if (liveVisionBusy) return;
+        if (liveVisionBusy || readBurstTimer) return;       // 글씨 읽기 연속 전송 중에는 그쪽이 프레임을 보낸다
         const video = el('cam-video');
         if (!video || !video.videoWidth) return;
         const now = Date.now();
         const reading = now < liveReadBoostUntil;            // 글씨 읽기 요청 직후에는 고해상도
         const talking = now - lastVoiceAt < 8000;            // 말하는 중에는 1초에 1장
-        const due = reading ? 500 : (talking ? 1000 : 2500); // 조용할 때는 2.5초에 1장
+        const due = reading ? 450 : (talking ? 1000 : 3000); // 조용할 때는 3초에 1장
         const luma = sampleLuma();
         const changed = luma !== null && liveLastFrameLuma !== null && Math.abs(luma - liveLastFrameLuma) > 12;
-        if (!reading && now - liveLastFrameSentAt < due && !(changed && now - liveLastFrameSentAt >= 1500)) return;
+        if (luma !== null && luma < 42 && now - liveLowLightHintAt > 12000) {
+            liveLowLightHintAt = now;
+            showStatus('어두워서 잘 안 보여요 — 조금 더 밝게, 가까이 보여 주세요');
+        }
+        if (!reading && now - liveLastFrameSentAt < due && !(changed && now - liveLastFrameSentAt >= 800)) return;
         liveVisionBusy = true;
         try {
             const flip = reading && liveReadFlip;
-            const b64 = captureJpeg(reading ? 1600 : 960, reading ? 0.9 : 0.7, flip);
-            if (b64 && liveSend({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } })) {
+            if (sendLiveFrame(reading ? LIVE_READ_W : LIVE_FRAME_W, reading ? LIVE_READ_Q : LIVE_FRAME_Q, flip)) {
                 liveLastFrameLuma = luma;
-                liveLastFrameSentAt = now;
             }
         } catch (e) {
             // 연결이 끊기거나 캡처에 실패하면 조용히 넘어간다
@@ -1343,36 +1511,161 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         liveVisionTick();
     }
 
+    function stopReadBurst() {
+        if (readBurstTimer) { clearInterval(readBurstTimer); readBurstTimer = null; }
+        readBurstUntil = 0;
+    }
+
     function stopLiveVision() {
         if (liveVisionTimer) { clearInterval(liveVisionTimer); liveVisionTimer = null; }
+        stopReadBurst();
         liveVisionBusy = false;
         liveLastFrameLuma = null;
     }
 
-    // 글씨를 읽어 달라는 말이 들리면 그 순간 고해상도(1600px, quality 0.9) 한 장을 보내고 잠깐 고해상도로 잇는다
+    // 1920px q0.95 프레임을 0.45초 간격으로 2.7초간 연속 전송 (글씨 읽기 버튼·읽기 요청 때)
+    function startReadBurst(ms) {
+        if (!liveReady() || !camActive) return;
+        const end = Date.now() + (ms || 2700);
+        readBurstUntil = end;
+        liveReadBoostUntil = Math.max(liveReadBoostUntil, end + 500);
+        if (readBurstTimer) clearInterval(readBurstTimer);
+        const fire = () => {
+            if (Date.now() >= readBurstUntil || !liveReady() || !camActive) {
+                clearInterval(readBurstTimer); readBurstTimer = null; readBurstUntil = 0; return;
+            }
+            sendLiveFrame(LIVE_READ_W, LIVE_READ_Q, !!liveReadFlip);
+        };
+        fire();
+        readBurstTimer = setInterval(fire, 450);
+    }
+
+    // 글씨를 읽어 달라는 말이 들리면 그 순간 고해상도(1920px, quality 0.95) 한 장을 보낸다
     // flip=true면 거울 글씨용으로 좌우를 뒤집어 보낸다
     function sendLiveReadFrame(flip) {
-        if (!(liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1) || !camActive) return;
+        if (!liveReady() || !camActive) return;
         liveReadLastAt = Date.now();
         liveReadBoostUntil = Date.now() + 1500;
         if (flip) liveReadFlip = true;
         if (Date.now() >= glassesHoldUntil) setGlasses('round', 'read');   // 글 읽을 때는 둥근 안경
-        try {
-            const b64 = captureJpeg(1600, 0.9, !!flip);
-            if (b64) liveSend({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } });
-        } catch (e) {}
+        sendLiveFrame(LIVE_READ_W, LIVE_READ_Q, !!flip);
+    }
+
+    // 말이 시작되는 순간(=턴이 끝나기 전) 고해상도 프레임 한 장을 바로 보낸다
+    // 라이브 API는 턴이 시작(발화 종료)되기 최소 0.5초쯤 전에 도착한 프레임을 그 턴에 붙인다
+    function liveSpeechStartFrame() {
+        if (!liveReady() || !camActive) return;
+        const now = Date.now();
+        if (now - liveSpeechFrameAt < 800) return;
+        liveSpeechFrameAt = now;
+        const reading = now < liveReadBoostUntil;
+        sendLiveFrame(reading ? LIVE_READ_W : LIVE_FRAME_W, reading ? LIVE_READ_Q : LIVE_FRAME_Q, reading && liveReadFlip);
     }
 
     // 거울에 비친 글씨: 좌우를 뒤집은 고해상도 프레임을 다시 보낸다
     function sendLiveMirrorFrame() {
-        if (!(liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1) || !camActive) return;
+        if (!liveReady() || !camActive) return;
         liveMirrorLastAt = Date.now();
         liveReadBoostUntil = Date.now() + 1500;
         liveReadFlip = true;
-        try {
-            const b64 = captureJpeg(1600, 0.9, true);
-            if (b64) liveSend({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } });
-        } catch (e) {}
+        sendLiveFrame(LIVE_READ_W, LIVE_READ_Q, true);
+    }
+
+    // ===== 글씨 읽기: 스틸 한 장(1920 q0.95)을 generateContent로 OCR → 결과 줄 + 살핌이 목소리 =====
+    const OCR_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.8-flash'];
+    const OCR_PROMPT = '이미지에 보이는 글자를 한 글자도 빠뜨리지 말고 원문 그대로 옮겨 적어라. 언어가 무엇이든(한글·영어·일본어·한자·기타) 원래 문자로 읽어라. 글씨가 없으면 "글씨가 보이지 않아요"라고만 해라. 못 읽겠으면 못 읽겠다고 해라. 설명이나 목록 기호는 붙이지 말고 읽은 글만 적어라.';
+
+    async function ocrImage(b64) {
+        const key = apiKey || localStorage.getItem('salpimGeminiKey') || '';
+        if (!key || !b64) return { ok: false, error: 'nokey' };
+        for (let i = 0; i < OCR_MODELS.length; i++) {
+            const model = OCR_MODELS[i];
+            try {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+                    body: JSON.stringify({
+                        contents: [{ role: 'user', parts: [
+                            { inlineData: { mimeType: 'image/jpeg', data: b64 } },
+                            { text: OCR_PROMPT }
+                        ] }],
+                        generationConfig: { temperature: 0.1, maxOutputTokens: 600 }
+                    })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+                    const text = parts.map(p => (p && p.text) ? p.text : '').join('').trim();
+                    if (text) return { ok: true, text, model };
+                    continue;
+                }
+                // 429(한도)·503(혼잡)·5xx면 다음 모델로 넘어간다
+            } catch (e) { /* 네트워크 오류면 다음 모델 */ }
+        }
+        return { ok: false };
+    }
+
+    function showTextResult(text) {
+        textResultText = String(text || '');
+        const span = el('text-result-text');
+        if (span) span.textContent = textResultText;
+        const box = el('text-result');
+        if (box) box.style.display = 'flex';
+    }
+
+    function hideTextResult() {
+        textResultText = '';
+        const box = el('text-result');
+        if (box) box.style.display = 'none';
+    }
+
+    function speakTextResult() {
+        if (textResultText) speak(textResultText.slice(0, 400));
+    }
+
+    function readTextToLive(text) {
+        if (!liveReady()) return false;
+        const msg = '카메라로 글씨를 읽었어요: ' + text + ' — 이 내용을 사용자에게 그대로 읽어 주세요.';
+        return liveSend({ realtimeInput: { text: msg } });
+    }
+
+    // '글씨 읽기' 버튼과 음성 '읽어·글씨' 감지가 함께 쓰는 입구
+    async function readTextNow(opts) {
+        opts = opts || {};
+        if (!camActive) { showStatus('먼저 카메라 미러링을 켜 주세요'); return; }
+        const key = apiKey || localStorage.getItem('salpimGeminiKey') || '';
+        if (!key) { showStatus('먼저 제미나이 키를 저장해 주세요'); return; }
+        if (textOcrBusy) return;
+        if (Date.now() - lastReadTextAt < 1500) return;
+        lastReadTextAt = Date.now();
+        textOcrBusy = true;
+        const ready = liveReady();
+        showStatus('글씨를 보여 주세요 — 카메라를 글씨 쪽으로 맞춰 주세요');
+        if (Date.now() >= glassesHoldUntil) setGlasses('round', 'read');   // 글 읽을 때는 둥근 안경
+        if (opts.mirror) liveReadFlip = true;
+        if (ready) startReadBurst(2700);   // 라이브가 깨어 있으면 1920 q0.95를 2.7초간 연속 전송
+        let b64 = null;
+        try { b64 = captureJpeg(LIVE_READ_W, LIVE_READ_Q, !!(opts.mirror && camFacing === 'user')); } catch (e) {}
+        let res = { ok: false };
+        if (b64) res = await ocrImage(b64);
+        textOcrBusy = false;
+        if (res.ok) {
+            showTextResult(res.text);
+            showStatus('글씨를 읽었어요');
+            if (liveReady()) readTextToLive(res.text);
+            else speak(res.text.slice(0, 400));
+            return;
+        }
+        // 실패(한도 429 등)면 지금의 라이브 1920px 이미지 길로 폴백
+        if (liveReady()) {
+            startReadBurst(2200);
+            showStatus('글씨를 바로 못 읽어서 라이브로 다시 볼게요');
+            setTimeout(() => {
+                if (liveReady()) liveSend({ realtimeInput: { text: '지금 카메라에 보이는 글씨를 큰 글씨부터 읽어 주세요.' } });
+            }, 950);
+        } else {
+            showStatus('글씨를 읽지 못했어요. 라이브 대화를 켜고 다시 눌러 주세요');
+        }
     }
 
     // ===== QR 코드 (브라우저에서 직접 판독: BarcodeDetector → jsQR) =====
@@ -1603,7 +1896,10 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             const flatIn = turnInText.replace(/\s+/g, '');
             const nowIn = Date.now();
             const mirror = /거울/.test(flatIn);
-            if (LIVE_READ_RE.test(flatIn) && nowIn - liveReadLastAt > 5000) sendLiveReadFrame(mirror);
+            if (LIVE_READ_RE.test(flatIn) && nowIn - liveReadLastAt > 5000) {
+                liveReadLastAt = nowIn;
+                readTextNow({ fromVoice: true, mirror });   // 스틸 OCR + 라이브 1920 프레임
+            }
             else if (mirror && !liveReadFlip && nowIn - liveMirrorLastAt > 5000) sendLiveMirrorFrame();
         }
         const ot = (sc.outputTranscription || {}).text || '';
@@ -1649,7 +1945,13 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                     if (a > peak) peak = a;
                     out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
                 }
-                if (peak > 0.04) lastVoiceAt = Date.now();
+                if (peak > 0.04) {
+                    const nowPeak = Date.now();
+                    lastVoiceAt = nowPeak;
+                    // 말이 시작된 순간: 새 발화면 바로 프레임을 한 장 보내 턴에 들어가게 한다
+                    if (nowPeak - liveSpeechPeakAt > 900) liveSpeechStartFrame();
+                    liveSpeechPeakAt = nowPeak;
+                }
                 liveWs.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromPcm(out), mimeType: 'audio/pcm;rate=16000' } } }));
             };
             liveSource.connect(liveNode);
@@ -1747,7 +2049,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         liveWs.onopen = () => {
             const setup = {
                 model: 'models/' + LIVE_MODEL,
-                systemInstruction: { parts: [{ text: '당신의 이름은 "살핌이"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다. 한국어 존댓말로, 소리로 듣기 좋게 2~3문장으로 짧고 다정하게 답하세요. 목록이나 기호는 쓰지 마세요. 카메라로 보이는 화면이 주기적으로 전달되면 그것을 보고 사물·사람·상황을 말해 줘. 보이지 않으면 모른다고 말해. 글씨를 읽을 때는 글자 그대로 정확하게 읽고 못 읽겠으면 솔직히 말해. 글씨가 좌우가 뒤집힌 거울 글씨처럼 보이면 사용자에게 거울 글씨 같다고 말해. QR 코드 내용을 들으면 읽은 내용을 사용자에게 그대로 알려 주고 링크면 링크라고 말해.' }] },
+                systemInstruction: { parts: [{ text: LIVE_SYSTEM }] },
                 generationConfig: {
                     responseModalities: ['AUDIO'],
                     speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: liveVoice() } } },
@@ -1803,6 +2105,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
 
     window.onload = () => {
         keepAwake();
+        setCamUi();
         document.querySelectorAll('.brain-btn').forEach(b => b.addEventListener('click', () => talkTo(b.dataset.brain)));
         if (apiKey) el('api-key-input').value = apiKey;
         bindMotorButtons();
