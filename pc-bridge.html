@@ -35,22 +35,43 @@
     padding: 24px 22px;
     margin: 0 0 18px;
   }
+  .badge {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #fff;
+    background: var(--green);
+    border-radius: 999px;
+    padding: 2px 12px;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .badge.plain { background: #7a8698; }
   .download {
     display: block;
     text-align: center;
     text-decoration: none;
     background: var(--blue);
     color: #fff;
-    font-size: 1.35rem;
+    font-size: 1.3rem;
     font-weight: 800;
-    padding: 22px 18px;
+    padding: 20px 18px;
     border-radius: 16px;
     box-shadow: 0 2px 0 var(--blue-dark);
     min-height: 64px;
   }
   .download:active { transform: translateY(2px); box-shadow: none; }
+  .download + .download { margin-top: 14px; }
   .download small { display: block; font-size: 0.82rem; font-weight: 500; opacity: 0.92; margin-top: 4px; }
-  .hint { color: var(--sub); font-size: 0.95rem; margin: 12px 0 0; text-align: center; }
+  .download.secondary {
+    background: #fff;
+    color: var(--blue);
+    border: 2px solid var(--blue);
+    box-shadow: 0 2px 0 var(--blue-dark);
+    font-size: 1.12rem;
+    padding: 15px 16px;
+  }
+  .hint { color: var(--sub); font-size: 0.95rem; margin: 14px 0 0; text-align: center; }
   h2 { font-size: 1.25rem; margin: 0 0 14px; }
   ol.steps { list-style: none; counter-reset: step; margin: 0; padding: 0; }
   ol.steps > li {
@@ -82,6 +103,14 @@
     padding: 1px 8px;
     font-size: 0.95em;
   }
+  .notice {
+    background: #fff7e6;
+    border: 1px solid #f0d48a;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin: 0 0 16px;
+    font-size: 0.95rem;
+  }
   .warn { border-left: 6px solid #d99a00; }
   .safe { border-left: 6px solid var(--green); }
   ul.notes { margin: 0; padding-left: 22px; }
@@ -106,39 +135,87 @@
   <p class="lead">피클이 이 윈도우 PC의 화면을 보고, 마우스와 키보드를 대신 움직이게 해 주는 작은 프로그램입니다.</p>
 
   <div class="card">
-    <a class="download" href="pc-bridge/PCBridge.bat" download>
-      PCBridge.bat 내려받기
-      <small>PC에서 이 버튼을 누르면 파일이 하나 받아집니다</small>
+    <h2>방법 A · 파이썬 버전 <span class="badge">권장</span></h2>
+    <a class="download" href="pc-bridge/PCBridge.py" download>
+      ① PCBridge.py 내려받기
+      <small>프로그램 본체 · 내용을 그대로 열어 볼 수 있는 파이썬 파일</small>
     </a>
-    <p class="hint">받은 파일은 보통 <b>다운로드</b> 폴더에 저장됩니다.</p>
+    <a class="download" href="pc-bridge/Start-Python.bat" download>
+      ② Start-Python.bat 내려받기
+      <small>두 번 클릭해서 실행하는 파일</small>
+    </a>
+    <p class="hint">두 파일 모두 보통 <b>다운로드</b> 폴더에 나란히 저장됩니다. 그대로 두면 됩니다.</p>
   </div>
 
   <div class="card">
     <h2>이렇게 하세요</h2>
     <ol class="steps">
       <li>
-        위의 <b>PCBridge.bat 내려받기</b> 버튼을 누릅니다.
+        위의 파란 버튼 <b>두 개</b>를 차례로 눌러 <span class="code">PCBridge.py</span>와
+        <span class="code">Start-Python.bat</span>을 내려받습니다.
+        <div class="sub">둘 다 보통 <b>다운로드</b> 폴더에 저장돼요.</div>
       </li>
       <li>
-        다운로드 폴더에서 <span class="code">PCBridge.bat</span> 파일을 <b>두 번 클릭</b>합니다.
-        <div class="sub">파란색 “Windows가 PC를 보호했습니다” 창이 뜨면 <b>[추가 정보]</b>를 누르고, 그다음 <b>[실행]</b>을 누르세요.</div>
+        두 파일이 <b>같은 폴더</b>에 나란히 있는지 봅니다.
+        <div class="sub">파일 탐색기에서 <b>다운로드</b> 폴더를 열었을 때 두 파일 이름이 같이 보이면 그게 같은 폴더예요.
+        <br>따로 옮기거나 폴더를 만들 필요가 없어요.</div>
+      </li>
+      <li>
+        다운로드 폴더에서 <span class="code">Start-Python.bat</span> 파일을 <b>두 번 클릭</b>합니다.
+        <div class="sub">파란색 “Windows가 PC를 보호했습니다” 창이 뜨면 <b>[추가 정보]</b>를 누르고, 그다음 <b>[실행]</b>을 누르세요.
+        <br>인터넷에서 받은 실행 파일이라 한 번 뜰 수 있어요. 이 파일은 내용이 그대로 보이는 평범한 배치 파일입니다.</div>
       </li>
       <li>
         검은 창이 열리고 <b>연결 코드</b>가 나옵니다.
         <div class="sub">코드는 자동으로 복사되어 있습니다. 피클과의 채팅 입력칸을 눌러 <span class="kbd">Ctrl</span>+<span class="kbd">V</span> 로 붙여넣고 보내 주세요.
         <br>예: <span class="code">abcd-efgh-jkmn-pqrs-tuvw</span></div>
       </li>
+    </ol>
+    <p class="hint" style="margin-top:18px; text-align:left;">피클이 “연결됐어요”라고 하면 끝입니다. 검은 창을 켜 둔 동안 피클이 화면을 보고 마우스·키보드를 움직입니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>파이썬이 없다고 나오면?</h2>
+    <p style="margin:0 0 8px;">검은 창에 <b>“파이썬이 아직 안 깔려 있어요”</b>라고 나오면, 파이썬을 한 번만 설치하면 됩니다.</p>
+    <ol class="steps" style="margin-top:14px;">
       <li>
-        피클이 “연결됐어요”라고 하면 끝입니다. 이제 검은 창을 켜 둔 동안 피클이 화면을 보고 마우스·키보드를 움직입니다.
+        <a class="text" href="https://www.python.org/downloads/" target="_blank" rel="noopener">python.org/downloads</a> 를 엽니다.
+        <div class="sub">노란 <b>Download Python 3.x</b> 버튼을 누르면 설치 파일이 받아집니다.</div>
+      </li>
+      <li>
+        받은 설치 파일을 두 번 클릭하고, 첫 화면 <b>아래쪽</b>의
+        <b>“Add python.exe to PATH”</b>를 꼭 체크한 다음 <b>Install Now</b>를 누릅니다.
+      </li>
+      <li>
+        설치가 끝나면 다운로드 폴더의 <span class="code">Start-Python.bat</span>을 다시 두 번 클릭합니다.
+        <div class="sub">마이크로소프트 스토어에서 “Python 3”을 설치해도 됩니다.</div>
       </li>
     </ol>
+  </div>
+
+  <div class="card warn">
+    <h2>방법 B · PowerShell 버전 <span class="badge plain">파이썬 없이</span></h2>
+    <p class="notice">
+      솔직하게 알려 드려요: <b>PowerShell 버전은 윈도우 백신이 마우스·화면 제어 조합 자체를 또 막을 수 있어요.</b>
+      막히면 <b>방법 A(파이썬)</b>를 쓰시면 됩니다. 그래서 방법 A를 먼저 권해 드립니다.
+    </p>
+    <a class="download secondary" href="pc-bridge/PCBridge.ps1" download>
+      PCBridge.ps1 내려받기
+      <small>PowerShell 스크립트 본체</small>
+    </a>
+    <a class="download secondary" href="pc-bridge/Start-PowerShell.bat" download>
+      Start-PowerShell.bat 내려받기
+      <small>두 번 클릭해서 실행하는 파일</small>
+    </a>
+    <p class="hint">두 파일을 같은 폴더(다운로드 폴더)에 받고 <b>Start-PowerShell.bat</b>을 두 번 클릭하면 됩니다.<br>윈도우에 기본으로 들어 있는 PowerShell로 동작하고, 따로 설치할 것은 없습니다.</p>
   </div>
 
   <div class="card safe">
     <h2>끄는 방법 · 알아 둘 점</h2>
     <ul class="notes">
       <li><b>끄기:</b> 검은 창을 그냥 닫으면 됩니다. 컴퓨터를 켤 때 저절로 시작하지 않습니다.</li>
-      <li><b>다음에 다시 켤 때:</b> 연결 코드는 이 PC에 기억되어 있어서, 다시 두 번 클릭하면 같은 코드가 나옵니다.</li>
+      <li><b>다음에 다시 켤 때:</b> 연결 코드는 이 PC에 기억되어 있어서, 다시 두 번 클릭하면 같은 코드가 나옵니다.
+        <br>방법 A와 방법 B는 같은 코드를 함께 씁니다.</li>
       <li><b>관리자 권한으로 연 창</b>은 조종할 수 없습니다. (예: “관리자 권한으로 실행”한 프로그램)</li>
       <li><b>잠긴 화면</b>(로그인 화면)은 캡처되지 않습니다.</li>
       <li>조종이 필요 없을 때는 창을 닫아 두는 것이 가장 안전합니다.</li>
@@ -150,11 +227,17 @@
     <ul class="notes">
       <li>이 프로그램은 <b>이 PC에서 피클이 보낸 명령만</b> 실행합니다. 명령은 <b>연결 코드를 아는 사람</b>만 보낼 수 있으며, 코드는 무작위 20자라서 다른 사람이 맞힐 수 없습니다.</li>
       <li><b>연결 코드는 다른 사람에게 보여 주지 마세요.</b> 코드를 아는 사람은 이 PC를 조종할 수 있습니다.</li>
-      <li>파일은 이 페이지의 <a class="text" href="pc-bridge/PCBridge.ps1">PCBridge.ps1</a> 원본을 그대로 담고 있습니다. 궁금하면 열어서 확인할 수 있습니다.</li>
+      <li>파일은 이 페이지의 원본을 그대로 담고 있습니다. 궁금하면 메모장으로 열어 내용을 확인할 수 있어요:
+        <a class="text" href="pc-bridge/PCBridge.py">PCBridge.py</a> ·
+        <a class="text" href="pc-bridge/Start-Python.bat">Start-Python.bat</a> ·
+        <a class="text" href="pc-bridge/PCBridge.ps1">PCBridge.ps1</a> ·
+        <a class="text" href="pc-bridge/Start-PowerShell.bat">Start-PowerShell.bat</a></li>
+      <li>방법 A는 화면 캡처·마우스·키보드 조종에 윈도우 자체 기능을 부르는 <b>일반 파이썬 스크립트</b>입니다. 숨겨진 압축 파일이나 암호화된 내용이 없어요.</li>
+      <li>예전에 쓰던 <span class="code">PCBridge.bat</span>(파일 안에 스크립트를 숨겨 풀던 방식)은 백신이 막아서 내렸습니다. 이제 위의 방법 A 또는 B를 쓰시면 됩니다.</li>
     </ul>
   </div>
 
-  <footer>피클 PC 브리지 v1.0 · 윈도우 10/11 기본 PowerShell로 동작 · 따로 설치할 것은 없습니다</footer>
+  <footer>피클 PC 브리지 v2.0 · 방법 A: 파이썬 3 (권장) · 방법 B: 윈도우 기본 PowerShell</footer>
 </main>
 </body>
 </html>
