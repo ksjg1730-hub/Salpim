@@ -129,6 +129,30 @@
         }
         /* 앞카메라일 때만 좌우 반전(거울처럼) — 뒤카메라는 그대로 보여 준다 */
         #cam-pip.front #cam-video { transform: scaleX(-1); }
+        /* 살핌이가 실제로 찍어서 본 화면(작은 썸네일) */
+        #seen-pip {
+            position: absolute;
+            left: 12px;
+            bottom: 60px;
+            width: 96px;
+            height: 72px;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 2px solid rgba(148, 163, 184, 0.55);
+            background: #000;
+            display: none;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+            transition: border-color 0.3s;
+            z-index: 5;
+        }
+        #seen-pip.flash { border-color: #38bdf8; }
+        #seen-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        #seen-label {
+            position: absolute; left: 4px; top: 3px;
+            font-size: 9px; line-height: 1.2; color: #f8fafc;
+            background: rgba(2, 6, 23, 0.72); padding: 1px 4px; border-radius: 4px;
+            pointer-events: none;
+        }
         #speech-bubble {
             position: absolute;
             bottom: 12px;
@@ -406,6 +430,10 @@
 
         <div id="cam-pip">
             <video id="cam-video" autoplay playsinline muted></video>
+        </div>
+        <div id="seen-pip">
+            <img id="seen-img" alt="살핌이가 본 화면">
+            <span id="seen-label">본 화면</span>
         </div>
         <canvas id="cam-canvas" width="48" height="36" style="display:none;"></canvas>
 
@@ -791,6 +819,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             camStream = null;
             prevLuma = null;
             pip.style.display = 'none';
+            hideSeenFrame();
             btn.classList.remove('active');
             btn.innerText = '카메라 미러링';
             showStatus('카메라 미러링 꺼짐');
@@ -1454,7 +1483,26 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
         const url = c.toDataURL('image/jpeg', quality);
         const i = url.indexOf(',');
-        return i >= 0 ? url.slice(i + 1) : null;
+        if (i < 0) return null;
+        try { showSeenFrame(url, !!flip); } catch (e) {}
+        return url.slice(i + 1);
+    }
+
+    // 살핌이가 마지막으로 찍어 본 화면을 작게 띄운다
+    let seenFlashTimer = null;
+    function showSeenFrame(dataUrl, mirrored) {
+        const box = el('seen-pip'), img = el('seen-img'), lab = el('seen-label');
+        if (!box || !img) return;
+        img.src = dataUrl;
+        box.style.display = 'block';
+        box.classList.add('flash');
+        clearTimeout(seenFlashTimer);
+        seenFlashTimer = setTimeout(() => box.classList.remove('flash'), 800);
+        if (lab) lab.innerText = mirrored ? '본 화면 · 거울' : '본 화면';
+    }
+    function hideSeenFrame() {
+        const box = el('seen-pip');
+        if (box) box.style.display = 'none';
     }
 
     function sampleLuma() {
