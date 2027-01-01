@@ -286,6 +286,7 @@
         <div class="status-group">
             <span id="ble-dot" class="dot"></span>
             <span id="status-text">대기 중 (시뮬레이션 모드)</span>
+            <span id="today-tag" style="font-size:12px;opacity:.75"></span>
         </div>
         <div class="toolbar-actions">
             <button class="top-btn live-main" id="live-btn" onclick="toggleLive()">라이브 대화</button>
@@ -600,10 +601,21 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         showStatus(val ? 'Gemini API 키 저장됨' : 'API 키 삭제됨');
     }
 
+    function todayKor() {
+        return new Date().toLocaleString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long', hour: '2-digit', minute: '2-digit' });
+    }
+
     function showStatus(text) {
         el('status-text').innerText = text;
         el('speech-bubble').innerText = text;
     }
+
+    function refreshTodayTag() {
+        const t = el('today-tag');
+        if (t) t.textContent = new Date().toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric', weekday: 'short' });
+    }
+    refreshTodayTag();
+    setInterval(refreshTodayTag, 60000);
 
     function setGaze(dx, dy) {
         el('pupilGroupL').style.transform = `translate(${dx}px, ${dy}px)`;
@@ -1929,6 +1941,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (!msg || typeof msg !== 'object') return;
         if (msg.setupComplete) {
             liveSetupDone = true;
+            try {
+                liveWs.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '[참고] 오늘은 ' + todayKor() + ' 입니다.' }] }], turnComplete: false } }));
+            } catch (e) {}
             if (camActive) {
                 startLiveVision();
                 triggerMood('listening', '시선 연결됨 — 듣고 있어요...');
@@ -2106,7 +2121,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         liveWs.onopen = () => {
             const setup = {
                 model: 'models/' + LIVE_MODEL,
-                systemInstruction: { parts: [{ text: LIVE_SYSTEM + '\n지금 시각은 ' + new Date().toLocaleString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long', hour: '2-digit', minute: '2-digit' }) + '(한국 시간)입니다. 날짜·요일·시각을 물으면 이 시각을 기준으로 정확히 답하세요.' }] },
+                systemInstruction: { parts: [{ text: LIVE_SYSTEM + '\n[오늘 날짜·시각] ' + todayKor() + '. 날짜나 요일을 물으면 반드시 이 날짜로 답하세요. 이 날짜와 다른 요일을 말하지 마세요.' }] },
                 generationConfig: {
                     responseModalities: ['AUDIO'],
                     speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: liveVoice() } } },
