@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>살핌이 얼굴 UI</title>
+    <style>
+        body { margin: 0; background: #111; color: #fff; font-family: sans-serif; overflow: hidden; display: flex; flex-direction: column; height: 100vh; }
+        #status { font-size: 14px; color: #aaa; padding: 10px; text-align: center; }
+        #face-container { flex: 1; display: flex; justify-content: center; align-items: center; position: relative; }
+        svg { width: 80vw; max-width: 400px; max-height: 50vh; }
+        #controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 20px; background: #222; }
+        button { padding: 15px; font-size: 16px; border-radius: 10px; border: none; background: #444; color: #fff; cursor: pointer; }
+        button:active { background: #666; }
+    </style>
+</head>
+<body>
+    <div id="status">연결 대기 중</div>
+    <div id="face-container">
+        <!-- 얼굴 SVG -->
+        <svg viewBox="0 0 200 200">
+            <ellipse cx="100" cy="110" rx="40" ry="25" fill="#333" id="head"/>
+            <circle cx="80" cy="100" r="8" fill="#fff" id="eyeL"/>
+            <circle cx="120" cy="100" r="8" fill="#fff" id="eyeR"/>
+            <path d="M 90 120 Q 100 130 110 120" stroke="#fff" stroke-width="4" fill="none" id="mouth"/>
+            <!-- 표정 추가 요소 -->
+            <path d="" stroke="#00f" stroke-width="2" fill="none" id="tear"/>
+        </svg>
+    </div>
+    <div id="controls">
+        <button onclick="triggerMood('happy')">기쁨</button>
+        <button onclick="triggerMood('cry')">울기</button>
+        <button onclick="triggerMood('curious')">호기심</button>
+        <button onclick="move('f')">전진</button>
+        <button onclick="resetMood()">원래대로</button>
+        <button onclick="move('b')">후진</button>
+        <button onclick="move('l')">좌회전</button>
+        <button onclick="move('r')">우회전</button>
+    </div>
+<script>
+    const MODEL = 'gemini-3.8-flash';
+    const apiKey = localStorage.getItem('salpimGeminiKey') || '';
+    
+    let isSpeaking = false;
+    let bleConnected = false;
+    let bleCommandTimeout = null;
+    let latestBleCommand = 's';
+    let idleTimer = null;
+    let recognition = null;
+
+    // 표정 제어 함수
+    function setMoodAttributes(eyeSize, mouthPath, tearPath = "") {
+        document.getElementById('eyeL').setAttribute('r', eyeSize);
+        document.getElementById('eyeR').setAttribute('r', eyeSize);
+        document.getElementById('mouth').setAttribute('d', mouthPath);
+        document.getElementById('tear').setAttribute('d', tearPath);
+    }
+
+    function triggerMood(mood, statusText = "") {
+        resetIdleTimer();
+        if (statusText) showStatus(statusText);
+        
+        switch (mood) {
+            case 'happy':
+                setMoodAttributes(10, "M 85 130 Q 100 115 115 130");
+                break;
+            case 'cry':
+                setMoodAttributes(6, "M 85 125 Q 100 135 115 125", "M 75 115 Q 75 135 75 135 M 125 115 Q 125 135 125 135");
+                break;
+            case 'curious':
+                setMoodAttributes(8, "M 90 120 Q 100 110 110 125");
+                break;
+            case 'sleep':
+                setMoodAttributes(2, "M 85 120 L 115 120");
+                break;
+            default:
+                setMoodAttributes(8, "M 90 120 Q 100 125 110 120");
+        }
+    }
+
+    function resetMood() {
+        triggerMood('normal', '대기 중');
+    }
+
+    function showStatus(text) {
+        document.getElementById('status').innerText = text;
+    }
+
+    // 아이들링 모션
+    function resetIdleTimer() {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+            triggerMood('curious', '두리번두리번...');
+        }, 15000);
+    }
+
+    // 음성 및 STT/TTS 제어
+    if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        recognition = new SpeechRecognition();
+        recognition.lang = 'ko-KR';
+        recognition.continuous = false;
+        recognition.interimResults = false;
+
+        recognition.onresult = (event) => {
+            const text = event.results[0][0].transcript;
+            showStatus(`인식: ${text}`);
+            if (text.includes("살피야")) {
+                askAI(text, 'listening');
+            }
+        };
+
+        recognition.onend = () => {
+            if (!isSpeaking) setTimeout(startRecognition, 1000);
+        };
+    }
+
+    function startRecognition() {
+        if (recognition && !isSpeaking) {
+            try { recognition.start(); } catch (e) {}
+        }
+    }
+
+    function speak(text) {
+        isSpeaking = true;
+        try { recognition.stop(); } catch(e) {}
+        
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'ko-KR';
+            utterance.onend = () => { isSpeaking = false; startRecognition(); };
+            window.speechSynthesis.speak(utterance);
+        }
+    }
+
+    // AI API 호출
+    async function askAI(promptText, mood) {
+        triggerMood(mood);
+        if (!apiKey) { speak('API 키가 없습니다.'); return; }
+
+        try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${apiKey}`;
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: promptText }] }] })
+            });
+            const data = await response.json();
+            const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            const match = text.match(/\{[\s\S]*\}/);
+            if (match) {
+                const parsed = JSON.parse(match[0]);
+                if (parsed.say) speak(parsed.say);
+                if (parsed.mood) triggerMood(parsed.mood);
+                if (parsed.action) move(parsed.action);
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    // BLE 제어 루프 방지
+    function move(command) {
+        latestBleCommand = command;
+        if (!bleCommandTimeout) {
+            sendBle(command);
+            bleCommandTimeout = setInterval(() => {
+                if (bleConnected) sendBle(latestBleCommand);
+            }, 150);
+        }
+    }
+
+    function stopMove() {
+        if (bleCommandTimeout) {
+            clearInterval(bleCommandTimeout);
+            bleCommandTimeout = null;
+        }
+        latestBleCommand = 's';
+        sendBle('s');
+        showStatus("정지");
+    }
+
+    function sendBle(cmd) {
+        console.log("BLE 명령 전송:", cmd);
+        if (!bleConnected) showStatus(`[시뮬레이션] ${cmd}`);
+    }
+
+    // 초기화
+    window.onload = () => {
+        resetMood();
+        startRecognition();
+    };
+</script>
+</body>
+</html>
