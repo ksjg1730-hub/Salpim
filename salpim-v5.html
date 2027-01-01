@@ -1481,19 +1481,28 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (!video || !video.videoWidth) return;
         const now = Date.now();
         const reading = now < liveReadBoostUntil;            // 글씨 읽기 요청 직후에는 고해상도
-        const talking = now - lastVoiceAt < 8000;            // 말하는 중에는 1초에 1장
-        const due = reading ? 450 : (talking ? 1000 : 3000); // 조용할 때는 3초에 1장
+        // 필요할 때만 찍는다: 조용히 있을 때는 프레임을 보내지 않고, 말을 시작할 때(liveSpeechStartFrame)·
+        // 글씨 읽기 때·카메라를 켜거나 바꿀 때 한 장만 보낸다.
+        if (!reading) {
+            if (liveLastFrameSentAt !== 0) return;           // 카메라를 켠 직후의 첫 한 장만 여기서 보낸다
+            liveVisionBusy = true;
+            try {
+                if (sendLiveFrame(LIVE_FRAME_W, LIVE_FRAME_Q, false)) liveLastFrameLuma = sampleLuma();
+            } catch (e) {
+            } finally {
+                liveVisionBusy = false;
+            }
+            return;
+        }
         const luma = sampleLuma();
-        const changed = luma !== null && liveLastFrameLuma !== null && Math.abs(luma - liveLastFrameLuma) > 12;
         if (luma !== null && luma < 42 && now - liveLowLightHintAt > 12000) {
             liveLowLightHintAt = now;
             showStatus('어두워서 잘 안 보여요 — 조금 더 밝게, 가까이 보여 주세요');
         }
-        if (!reading && now - liveLastFrameSentAt < due && !(changed && now - liveLastFrameSentAt >= 800)) return;
         liveVisionBusy = true;
         try {
-            const flip = reading && liveReadFlip;
-            if (sendLiveFrame(reading ? LIVE_READ_W : LIVE_FRAME_W, reading ? LIVE_READ_Q : LIVE_FRAME_Q, flip)) {
+            const flip = liveReadFlip;
+            if (sendLiveFrame(LIVE_READ_W, LIVE_READ_Q, flip)) {
                 liveLastFrameLuma = luma;
             }
         } catch (e) {
