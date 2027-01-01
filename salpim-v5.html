@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>살핌이 (Salpimi) 얼굴 UI v5</title>
+    <title>살핌이 (Salpimi) 얼굴 UI v6</title>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -74,6 +74,8 @@
             transition: background 0.15s, transform 0.1s;
         }
         .top-btn:hover { background: #334155; }
+        .top-btn.live-main { background: #0284c7; border-color: #38bdf8; font-size: 14px; font-weight: 800; padding: 8px 14px; }
+        .top-btn.live-main.on { background: #dc2626; border-color: #f87171; }
         .top-btn.active { background: #0284c7; border-color: #38bdf8; }
         #face-container {
             flex: 1;
@@ -196,11 +198,11 @@
             <span id="status-text">대기 중 (시뮬레이션 모드)</span>
         </div>
         <div class="toolbar-actions">
+            <button class="top-btn live-main" id="live-btn" onclick="toggleLive()">라이브 대화</button>
             <input type="password" id="api-key-input" placeholder="Gemini API 키 입력" />
             <button class="top-btn" onclick="saveApiKey()">키 저장</button>
             <button class="top-btn" id="cam-btn" onclick="toggleCamera()">카메라 미러링</button>
             <button class="top-btn" id="ble-btn" onclick="toggleBle()">BLE 연결</button>
-            <button class="top-btn" id="live-btn" onclick="toggleLive()">라이브 대화</button>
         </div>
     </div>
 
@@ -277,7 +279,7 @@
         <div id="brains">
             <button class="brain-btn active" data-brain="gemini">제미나이</button>
             <button class="brain-btn" data-brain="claude">클로드</button>
-            <button class="brain-btn" data-brain="gpt">GPT</button>
+            <button class="brain-btn" data-brain="groq">그록</button>
         </div>
 
         <div id="cam-pip">
@@ -353,7 +355,7 @@
     const BRAINS = {
         gemini: { name: '제미나이', store: 'salpimGeminiKey' },
         claude: { name: '클로드', store: 'salpimClaudeKey', model: 'claude-sonnet-5-6' },
-        gpt:    { name: 'GPT', store: 'salpimGptKey', model: 'gpt-6-luna' }
+        groq:   { name: '그록', store: 'salpimGroqKey', model: 'openai/gpt-oss-120b' }
     };
     let brain = 'gemini';
 
@@ -776,12 +778,10 @@
             return data.content.filter(c => c.type === 'text').map(c => c.text).join('');
         }
 
-        if (brain === 'gpt') {
-            const content = [{ type: 'text', text }];
-            if (image) content.push({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } });
-            const data = await postJson('https://api.openai.com/v1/chat/completions',
+        if (brain === 'groq') {
+            const data = await postJson('https://api.groq.com/openai/v1/chat/completions',
                 { Authorization: `Bearer ${key}` },
-                { model: BRAINS.gpt.model, reasoning_effort: 'none', messages: [{ role: 'system', content: system }, ...past, { role: 'user', content }] });
+                { model: BRAINS.groq.model, messages: [{ role: 'system', content: system }, ...past, { role: 'user', content: text + (image ? ' (사진이 있지만 그록은 사진을 못 봐요.)' : '') }] });
             return data.choices?.[0]?.message?.content || '';
         }
 
@@ -822,7 +822,7 @@
         if (isThinking) return;
         if (/노래\s*(해|불러|들려)/.test(promptText)) { sing(); return; }
         const wantsNews = /뉴스|속보|오늘.*(소식|날씨)/.test(promptText);
-        if (wantsNews && brain === 'gpt') { speak('뉴스는 제미나이나 클로드 버튼으로 물어봐 주세요.'); return; }
+        if (wantsNews && brain === 'groq') { speak('뉴스는 제미나이나 클로드 버튼으로 물어봐 주세요.'); return; }
         triggerMood('thinking', '생각하는 중...');
         if (!(brain === 'gemini' ? apiKey : localStorage.getItem(BRAINS[brain].store))) {
             speak(`${BRAINS[brain].name} 버튼을 눌러 API 키를 먼저 저장해 주세요.`);
@@ -1031,9 +1031,12 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
 
 
-    // ===== v5: 제미나이 라이브 음성 대화 =====
+    // ===== v6: 제미나이 라이브 음성 대화 + "살피야" 호출어 =====
     const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-12-2025';
-    let liveOn = false;
+    const LIVE_STOP_MS = 60000;                       // 1분 조용하면 잠들기
+    const WAKE_RE = /(살피|살핌|살찌|삼피|살비|알피|삶피|살표)/;
+    let liveOn = false;       // 라이브 대화 켜짐 (대기 포함)
+    let liveAwake = false;    // 지금 듣고 말하는 중
     let liveWs = null;
     let liveMicCtx = null;
     let livePlayCtx = null;
@@ -1044,12 +1047,17 @@
     let liveSources = [];
     let liveMouthTimer = null;
     let liveText = '';
+    let turnText = '';
+    let wakeRec = null;
+    let wakeTimer = null;
+    let liveWatchTimer = null;
+    let lastVoiceAt = 0;
 
     function setLiveBtn() {
         const b = el('live-btn');
         if (!b) return;
-        b.innerText = liveOn ? '라이브 끄기' : '라이브 대화';
-        b.style.background = liveOn ? '#0284c7' : '';
+        b.innerText = liveOn ? (liveAwake ? '라이브 끄기 (듣는 중)' : '라이브 끄기 (대기)') : '라이브 대화';
+        b.classList.toggle('on', liveOn);
     }
 
     function liveMouth(on) {
@@ -1095,15 +1103,29 @@
             liveSources = liveSources.filter(s => s !== src);
             if (!liveSources.length && livePlayCtx && livePlayCtx.currentTime >= livePlayHead - 0.05) {
                 liveMouth(false);
-                if (liveOn) { triggerMood('listening', '듣고 있어요...'); }
+                if (liveOn && liveAwake) { triggerMood('listening', '듣고 있어요...'); }
             }
         };
+    }
+
+    // 말한 내용에 따라 표정을 짓는다
+    function moodFromText(t) {
+        if (!t) return;
+        const s = String(t);
+        if (/(기뻐|기쁘|기분 좋|좋아|좋았|신나|행복|축하|고마|고맙|사랑|재밌|재미|웃겨|웃기|최고|대박|잘됐|잘 됐)/.test(s)) triggerMood('happy');
+        else if (/(슬퍼|슬프|우울|눈물|속상|힘들|외로|아쉽|아쉬|걱정)/.test(s)) triggerMood('cry');
+        else if (/(화나|화가|짜증|싫어|분노|열받|억울)/.test(s)) triggerMood('angry');
+        else if (/(어머|세상에|진짜|헐|놀라|놀랐|대단|깜짝|와우|어라)/.test(s)) triggerMood('surprised');
+        else if (/(졸려|피곤|잘 자|잘자|굿나잇|잠와|자야)/.test(s)) triggerMood('sleep');
+        else if (/(궁금|뭐야|뭐지|어떻게|왜|어디|누구|무슨|알려|알고 싶)/.test(s)) triggerMood('curious');
+        else if (/(생각해|잠깐|글쎄|음\.\.)/.test(s)) triggerMood('thinking');
+        else triggerMood('normal');
     }
 
     function handleLive(msg) {
         if (!msg || typeof msg !== 'object') return;
         if (msg.setupComplete) {
-            showStatus('라이브 연결됨; 말해 보세요');
+            showStatus('듣고 있어요. 말해 보세요');
             triggerMood('listening', '듣고 있어요...');
             startMic();
             return;
@@ -1115,6 +1137,16 @@
             livePlayHead = livePlayCtx ? livePlayCtx.currentTime : 0;
             liveMouth(false);
         }
+        const it = (sc.inputTranscription || {}).text || '';
+        if (it) { lastVoiceAt = Date.now(); }
+        const ot = (sc.outputTranscription || {}).text || '';
+        if (ot) {
+            lastVoiceAt = Date.now();
+            liveText += ot;
+            turnText += ot;
+            liveText = liveText.slice(-200);
+            if (el('speech-bubble')) el('speech-bubble').textContent = liveText;
+        }
         const parts = ((sc.modelTurn || {}).parts) || [];
         for (const p of parts) {
             if (p && p.inlineData && p.inlineData.data) playPcm(p.inlineData.data);
@@ -1123,8 +1155,11 @@
                 if (el('speech-bubble')) el('speech-bubble').textContent = p.text;
             }
         }
-        if (sc.turnComplete && el('speech-bubble') && liveText) {
-            showStatus(liveText.slice(0, 80));
+        if (sc.turnComplete) {
+            if (turnText) moodFromText(turnText);
+            if (el('speech-bubble') && liveText) showStatus(liveText.slice(0, 80));
+            turnText = '';
+            liveText = '';
         }
     }
 
@@ -1137,11 +1172,15 @@
             liveNode.onaudioprocess = (e) => {
                 if (!liveOn || !liveWs || liveWs.readyState !== 1) return;
                 const input = e.inputBuffer.getChannelData(0);
+                let peak = 0;
                 const out = new Int16Array(input.length);
                 for (let i = 0; i < input.length; i++) {
                     const s = Math.max(-1, Math.min(1, input[i]));
+                    const a = s < 0 ? -s : s;
+                    if (a > peak) peak = a;
                     out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
                 }
+                if (peak > 0.04) lastVoiceAt = Date.now();
                 liveWs.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromPcm(out), mimeType: 'audio/pcm;rate=16000' } } }));
             };
             liveSource.connect(liveNode);
@@ -1151,31 +1190,84 @@
         }
     }
 
-    function stopLive() {
-        liveOn = false;
-        setLiveBtn();
+    function stopMic() {
         if (liveNode && liveMicCtx) { try { liveNode.disconnect(); liveSource.disconnect(); } catch (e) {} }
         if (liveStream) liveStream.getTracks().forEach(t => t.stop());
         if (liveMicCtx) { try { liveMicCtx.close(); } catch (e) {} }
+        liveNode = null; liveSource = null; liveMicCtx = null; liveStream = null;
+    }
+
+    function stopWs() {
         liveSources.forEach(s => { try { s.stop(); } catch (e) {} });
         liveSources = [];
         liveMouth(false);
         if (liveWs) { try { liveWs.close(); } catch (e) {} }
-        liveWs = null; liveNode = null; liveSource = null; liveMicCtx = null; liveStream = null;
-        showStatus('라이브 대화 꺼짐');
-        triggerMood('normal');
+        liveWs = null;
     }
 
-    async function toggleLive() {
-        if (liveOn) { stopLive(); return; }
-        const key = apiKey || localStorage.getItem('salpimGeminiKey') || '';
-        if (!key) { showStatus('먼저 제미나이 키를 저장해 주세요'); el('api-key-input').focus(); return; }
-        liveOn = true;
+    // 호출어("살피야") 기다리기: 공룡 크롬 음성 인식으로 부르는 말만 감시
+    function startWake() {
+        clearTimeout(wakeTimer);
+        if (!liveOn) return;
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) { showStatus('이 브라우저는 호출어 인식을 지원하지 않아요'); return; }
+        if (!wakeRec) {
+            wakeRec = new SR();
+            wakeRec.lang = 'ko-KR';
+            wakeRec.continuous = true;
+            wakeRec.interimResults = true;
+            wakeRec.onresult = (ev) => {
+                let txt = '';
+                for (let i = ev.resultIndex; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+                if (!liveAwake && WAKE_RE.test(txt.replace(/\s+/g, ''))) {
+                    try { wakeRec.stop(); } catch (e) {}
+                    wakeLive();
+                }
+            };
+            wakeRec.onerror = (ev) => {
+                if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+                    liveOn = false; liveAwake = false; setLiveBtn();
+                    showStatus('마이크 권한이 거부되어 라이브를 껐어요');
+                }
+            };
+            wakeRec.onend = () => {
+                if (liveOn && !liveAwake) {
+                    wakeTimer = setTimeout(() => { try { wakeRec.start(); } catch (e) {} }, 400);
+                }
+            };
+        }
+        try { wakeRec.start(); } catch (e) {}
+    }
+
+    function startWatch() {
+        clearInterval(liveWatchTimer);
+        liveWatchTimer = setInterval(() => {
+            if (!liveOn || !liveAwake) return;
+            if (Date.now() - lastVoiceAt > LIVE_STOP_MS) sleepLive();
+        }, 3000);
+    }
+
+    // 깨어난 상태 -> 다시 호출어 대기
+    function sleepLive(note) {
+        liveAwake = false;
+        stopMic();
+        stopWs();
+        setLiveBtn();
+        triggerMood('sleep', note || '1분 조용해서 잠들었어요. "살피야"라고 부르면 깨어나요');
+        startWake();
+    }
+
+    // "살피야" 들음 -> 라이브 연결
+    async function wakeLive() {
+        if (!liveOn) return;
+        liveAwake = true;
+        lastVoiceAt = Date.now();
+        liveText = ''; turnText = '';
         setLiveBtn();
         showStatus('라이브 연결 중...');
-        livePlayCtx = livePlayCtx || new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
         try { await livePlayCtx.resume(); } catch (e) {}
         livePlayHead = livePlayCtx.currentTime;
+        const key = apiKey || localStorage.getItem('salpimGeminiKey') || '';
         const url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(key);
         liveWs = new WebSocket(url);
         liveWs.onopen = () => {
@@ -1186,7 +1278,9 @@
                     responseModalities: ['AUDIO'],
                     speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } },
                     thinkingConfig: { thinkingBudget: 0 }
-                }
+                },
+                inputAudioTranscription: {},
+                outputAudioTranscription: {}
             };
             liveWs.send(JSON.stringify({ setup }));
         };
@@ -1198,7 +1292,37 @@
             try { handleLive(JSON.parse(txt)); } catch (e) {}
         };
         liveWs.onerror = () => { showStatus('라이브 연결 오류'); };
-        liveWs.onclose = () => { if (liveOn) stopLive(); };
+        liveWs.onclose = () => {
+            if (liveOn && liveAwake) sleepLive('연결이 끊겨 대기로 돌아왔어요. "살피야"라고 부르면 다시 깨어나요');
+        };
+        startWatch();
+    }
+
+    function stopLive() {
+        liveOn = false;
+        liveAwake = false;
+        setLiveBtn();
+        clearTimeout(wakeTimer);
+        clearInterval(liveWatchTimer);
+        if (wakeRec) { try { wakeRec.stop(); } catch (e) {} }
+        stopMic();
+        stopWs();
+        showStatus('라이브 대화 꺼짐');
+        triggerMood('normal');
+    }
+
+    async function toggleLive() {
+        if (liveOn) { stopLive(); return; }
+        const key = apiKey || localStorage.getItem('salpimGeminiKey') || '';
+        if (!key) { showStatus('먼저 제미나이 키를 저장해 주세요'); el('api-key-input').focus(); return; }
+        if (autoListenEnabled) { autoListenEnabled = false; stopRecognition(); updateListenButton(); }
+        liveOn = true;
+        liveAwake = false;
+        setLiveBtn();
+        livePlayCtx = livePlayCtx || new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+        try { await livePlayCtx.resume(); } catch (e) {}
+        triggerMood('sleep', '"살피야"라고 부르면 깨어나요');
+        startWake();
     }
 
     window.onload = () => {
