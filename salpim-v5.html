@@ -435,7 +435,6 @@
             <button class="ctrl-btn" onclick="triggerMood('sleep', '졸림')">졸림</button>
             <button class="ctrl-btn" onclick="triggerMood('thinking', '생각중')">생각중</button>
             <button class="ctrl-btn talk-btn" id="listen-btn" onclick="toggleListen()">음성 듣기</button>
-            <button class="ctrl-btn" onclick="testSpeak()">말하기 테스트</button>
         </div>
         <div class="btn-row motors">
             <button class="ctrl-btn motor-btn" data-cmd="f">전진 (f)</button>
@@ -906,9 +905,19 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     function updateListenButton() {
         const btn = el('listen-btn');
         if (!btn) return;
-        if (autoListenEnabled) {
+        const liveActive = (typeof liveOn !== 'undefined' && liveOn && liveAwake);
+        if (liveActive) {
+            const speakingNow = typeof liveSources !== 'undefined' && liveSources.length > 0;
+            btn.classList.toggle('active', true);
+            btn.innerText = speakingNow ? '말하는 중...' : '듣는 중...';
+            return;
+        }
+        if (isSpeaking) {
             btn.classList.add('active');
-            btn.innerText = isRecognizing ? '듣는 중...' : '듣기 대기';
+            btn.innerText = '말하는 중...';
+        } else if (autoListenEnabled) {
+            btn.classList.add('active');
+            btn.innerText = '듣는 중...';
         } else {
             btn.classList.remove('active');
             btn.innerText = '음성 듣기';
@@ -967,6 +976,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         const seq = ++speakSeq;
         isSpeaking = true;
         stopRecognition();
+        updateListenButton();
         showStatus(text);
 
         if (talkTimer) clearInterval(talkTimer);
@@ -986,6 +996,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 if (seq !== speakSeq) return;
                 clearInterval(talkTimer);
                 isSpeaking = false;
+                updateListenButton();
                 triggerMood(currentMood);
                 scheduleRecognitionRestart();
             };
@@ -996,6 +1007,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             setTimeout(() => {
                 clearInterval(talkTimer);
                 isSpeaking = false;
+                updateListenButton();
                 triggerMood(currentMood);
                 scheduleRecognitionRestart();
             }, 1800);
@@ -1350,10 +1362,12 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (!b) return;
         b.innerText = liveOn ? (liveAwake ? '라이브 끄기 (듣는 중)' : '라이브 끄기 (대기)') : '라이브 대화';
         b.classList.toggle('on', liveOn);
+        if (typeof updateListenButton === 'function') updateListenButton();
     }
 
     function liveMouth(on) {
         if (liveMouthTimer) { clearInterval(liveMouthTimer); liveMouthTimer = null; }
+        updateListenButton();
         if (!on) { el('mouth').setAttribute('d', 'M 134 172 Q 160 184 186 172'); return; }
         let open = false;
         liveMouthTimer = setInterval(() => {
