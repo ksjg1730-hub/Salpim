@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>피클 PC 브리지</title>
+<style>
+  :root {
+    --ink: #1a1f27;
+    --sub: #4a5566;
+    --line: #d8dee8;
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --blue: #1f5fd0;
+    --blue-dark: #174aa6;
+    --green: #157a47;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Pretendard", "Malgun Gothic", "맑은 고딕", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 20px;
+    line-height: 1.65;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 8px; letter-spacing: -0.02em; }
+  .lead { color: var(--sub); margin: 0 0 24px; font-size: 1.05rem; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 24px 22px;
+    margin: 0 0 18px;
+  }
+  .download {
+    display: block;
+    text-align: center;
+    text-decoration: none;
+    background: var(--blue);
+    color: #fff;
+    font-size: 1.35rem;
+    font-weight: 800;
+    padding: 22px 18px;
+    border-radius: 16px;
+    box-shadow: 0 2px 0 var(--blue-dark);
+    min-height: 64px;
+  }
+  .download:active { transform: translateY(2px); box-shadow: none; }
+  .download small { display: block; font-size: 0.82rem; font-weight: 500; opacity: 0.92; margin-top: 4px; }
+  .hint { color: var(--sub); font-size: 0.95rem; margin: 12px 0 0; text-align: center; }
+  h2 { font-size: 1.25rem; margin: 0 0 14px; }
+  ol.steps { list-style: none; counter-reset: step; margin: 0; padding: 0; }
+  ol.steps > li {
+    counter-increment: step;
+    position: relative;
+    padding-left: 52px;
+    margin: 0 0 22px;
+  }
+  ol.steps > li:last-child { margin-bottom: 0; }
+  ol.steps > li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0; top: 2px;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--blue);
+    color: #fff;
+    font-weight: 800;
+    font-size: 1.05rem;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .sub { color: var(--sub); font-size: 0.95rem; margin-top: 4px; }
+  .code {
+    display: inline-block;
+    font-family: "Consolas", "D2Coding", monospace;
+    background: #eef2f8;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 1px 8px;
+    font-size: 0.95em;
+  }
+  .warn { border-left: 6px solid #d99a00; }
+  .safe { border-left: 6px solid var(--green); }
+  ul.notes { margin: 0; padding-left: 22px; }
+  ul.notes li { margin: 0 0 10px; }
+  ul.notes li:last-child { margin-bottom: 0; }
+  a.text { color: var(--blue); }
+  footer { color: var(--sub); font-size: 0.9rem; text-align: center; margin-top: 28px; }
+  .kbd {
+    font-family: Consolas, monospace;
+    background: #eef2f8;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    padding: 0 6px;
+    font-size: 0.9em;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>피클 PC 브리지</h1>
+  <p class="lead">피클이 이 윈도우 PC의 화면을 보고, 마우스와 키보드를 대신 움직이게 해 주는 작은 프로그램입니다.</p>
+
+  <div class="card">
+    <a class="download" href="pc-bridge/PCBridge.bat" download>
+      PCBridge.bat 내려받기
+      <small>PC에서 이 버튼을 누르면 파일이 하나 받아집니다</small>
+    </a>
+    <p class="hint">받은 파일은 보통 <b>다운로드</b> 폴더에 저장됩니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>이렇게 하세요</h2>
+    <ol class="steps">
+      <li>
+        위의 <b>PCBridge.bat 내려받기</b> 버튼을 누릅니다.
+      </li>
+      <li>
+        다운로드 폴더에서 <span class="code">PCBridge.bat</span> 파일을 <b>두 번 클릭</b>합니다.
+        <div class="sub">파란색 “Windows가 PC를 보호했습니다” 창이 뜨면 <b>[추가 정보]</b>를 누르고, 그다음 <b>[실행]</b>을 누르세요.</div>
+      </li>
+      <li>
+        검은 창이 열리고 <b>연결 코드</b>가 나옵니다.
+        <div class="sub">코드는 자동으로 복사되어 있습니다. 피클과의 채팅 입력칸을 눌러 <span class="kbd">Ctrl</span>+<span class="kbd">V</span> 로 붙여넣고 보내 주세요.
+        <br>예: <span class="code">abcd-efgh-jkmn-pqrs-tuvw</span></div>
+      </li>
+      <li>
+        피클이 “연결됐어요”라고 하면 끝입니다. 이제 검은 창을 켜 둔 동안 피클이 화면을 보고 마우스·키보드를 움직입니다.
+      </li>
+    </ol>
+  </div>
+
+  <div class="card safe">
+    <h2>끄는 방법 · 알아 둘 점</h2>
+    <ul class="notes">
+      <li><b>끄기:</b> 검은 창을 그냥 닫으면 됩니다. 컴퓨터를 켤 때 저절로 시작하지 않습니다.</li>
+      <li><b>다음에 다시 켤 때:</b> 연결 코드는 이 PC에 기억되어 있어서, 다시 두 번 클릭하면 같은 코드가 나옵니다.</li>
+      <li><b>관리자 권한으로 연 창</b>은 조종할 수 없습니다. (예: “관리자 권한으로 실행”한 프로그램)</li>
+      <li><b>잠긴 화면</b>(로그인 화면)은 캡처되지 않습니다.</li>
+      <li>조종이 필요 없을 때는 창을 닫아 두는 것이 가장 안전합니다.</li>
+    </ul>
+  </div>
+
+  <div class="card warn">
+    <h2>안전한가요?</h2>
+    <ul class="notes">
+      <li>이 프로그램은 <b>이 PC에서 피클이 보낸 명령만</b> 실행합니다. 명령은 <b>연결 코드를 아는 사람</b>만 보낼 수 있으며, 코드는 무작위 20자라서 다른 사람이 맞힐 수 없습니다.</li>
+      <li><b>연결 코드는 다른 사람에게 보여 주지 마세요.</b> 코드를 아는 사람은 이 PC를 조종할 수 있습니다.</li>
+      <li>파일은 이 페이지의 <a class="text" href="pc-bridge/PCBridge.ps1">PCBridge.ps1</a> 원본을 그대로 담고 있습니다. 궁금하면 열어서 확인할 수 있습니다.</li>
+    </ul>
+  </div>
+
+  <footer>피클 PC 브리지 v1.0 · 윈도우 10/11 기본 PowerShell로 동작 · 따로 설치할 것은 없습니다</footer>
+</main>
+</body>
+</html>
