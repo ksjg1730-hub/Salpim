@@ -119,6 +119,13 @@
         .smooth {
             transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
         }
+        #tongue { transform-origin: 160px 176px; }
+        body.mood-eating #tongue { animation: tongueWiggle 0.6s ease-in-out infinite alternate; }
+        @keyframes tongueWiggle {
+            0%   { transform: translateY(0px) rotate(0deg) scaleY(1); }
+            50%  { transform: translateY(3px) rotate(-3deg) scaleY(1.12); }
+            100% { transform: translateY(-2px) rotate(3deg) scaleY(0.95); }
+        }
         .pupil-smooth {
             transition: transform 0.35s cubic-bezier(0.25, 0.8, 0.25, 1);
         }
@@ -483,6 +490,27 @@
                 <path d="M 188 104 Q 205 93 230 96" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
             </g>
 
+            <!-- 혀: 밥 먹는 표정에서만 보이고 움직인다 -->
+            <g id="tongue" class="smooth" opacity="0">
+                <path d="M 138 176 Q 138 204 160 204 Q 182 204 182 176 Q 160 186 138 176 Z" fill="#f472b6" stroke="#be185d" stroke-width="3"/>
+                <path d="M 160 184 L 160 198" stroke="#be185d" stroke-width="2.5" stroke-linecap="round" opacity="0.6"/>
+            </g>
+
+            <!-- 의사 소품: 흰 가운 깃과 청진기 -->
+            <g id="doctorGear" class="smooth" opacity="0">
+                <path d="M 46 236 L 88 196 L 130 222 L 160 196 L 190 222 L 232 196 L 274 236 Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="3"/>
+                <path d="M 130 222 L 160 240 L 190 222" fill="none" stroke="#cbd5e1" stroke-width="3"/>
+                <path d="M 196 206 Q 176 236 150 232" fill="none" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+                <circle cx="146" cy="232" r="9" fill="#94a3b8" stroke="#0f172a" stroke-width="3"/>
+                <path d="M 206 200 Q 214 224 226 226" fill="none" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+                <circle cx="230" cy="228" r="5" fill="#0f172a"/>
+            </g>
+            <!-- 운동 소품: 머리띠 -->
+            <g id="sportGear" class="smooth" opacity="0">
+                <path d="M 40 62 Q 160 44 280 62 L 280 82 Q 160 64 40 82 Z" fill="#ef4444" opacity="0.92"/>
+                <path d="M 276 68 L 300 58 L 300 76 L 276 84 Z" fill="#ef4444" opacity="0.92"/>
+            </g>
+
             <!-- 입 -->
             <path id="mouth" class="smooth" d="M 134 172 Q 160 186 186 172" stroke="var(--face-ink)" stroke-width="6" stroke-linecap="round" fill="none"/>
         </svg>
@@ -639,7 +667,7 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
         const EXPR_NAMES = {
             happy: '웃는 얼굴', laugh: '깔깔 웃는 얼굴', love: '반한 얼굴', wink: '윙크', shy: '부끄러운 얼굴',
             sweat: '땀 뻘뻘', cheer: '만세·환희에 찬 얼굴', cover: '눈 가리는 얼굴', afraid: '무서운 얼굴', confused: '어리둥절한 얼굴',
-            dizzy: '어질어질한 얼굴', proud: '뿌듯한 얼굴', sleepy: '졸린 얼굴', tired: '피곤한 얼굴(다크서클)', cry: '우는 얼굴', curious: '궁금한 얼굴',
+            dizzy: '어질어질한 얼굴', proud: '뿌듯한 얼굴', sleepy: '졸린 얼굴', tired: '피곤한 얼굴(다크서클)', doctor: '의사 가운과 청진기', exercise: '운동하는 얼굴(머리띠)', eating: '밥 먹는 얼굴(혀 움직임)', cry: '우는 얼굴', curious: '궁금한 얼굴',
             surprised: '놀란 얼굴', angry: '화난 얼굴', sleep: '자는 얼굴', thinking: '생각하는 얼굴', listening: '듣는 얼굴', normal: '기본 얼굴'
         };
         const EXPR_SHOW_STEP_MS = 1600;   // 1.6초마다 다음 표정
@@ -933,7 +961,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         el('pupilGroupR').style.transform = `translate(${dx}px, ${dy}px)`;
     }
 
-    function applyFace({ browL, browR, lidTop = 0, lidBot = 0, lidTopR = lidTop, lidBotR = lidBot, pupilR = 13, mouth, cheekOp = 0.18, tearOp = 0, sweatOp = 0, sweat2Op = 0, heartOp = 0, xOp = 0, handOp = 0, bagOp = 0, gazeX = 0, gazeY = 0, lip = null }) {
+    function applyFace({ browL, browR, lidTop = 0, lidBot = 0, lidTopR = lidTop, lidBotR = lidBot, pupilR = 13, mouth, cheekOp = 0.18, tearOp = 0, sweatOp = 0, sweat2Op = 0, heartOp = 0, xOp = 0, handOp = 0, bagOp = 0, gearOp = '', tongueOp = 0, gazeX = 0, gazeY = 0, lip = null }) {
         el('browL').setAttribute('d', browL);
         el('browR').setAttribute('d', browR);
         el('lidL').setAttribute('height', lidTop);
@@ -952,6 +980,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (el('coverHands')) el('coverHands').setAttribute('opacity', handOp);
         if (el('sweatMore')) el('sweatMore').setAttribute('opacity', sweat2Op);
         if (el('darkCircles')) el('darkCircles').setAttribute('opacity', bagOp);
+        if (el('doctorGear')) el('doctorGear').setAttribute('opacity', gearOp === 'doctor' ? 1 : 0);
+        if (el('sportGear')) el('sportGear').setAttribute('opacity', gearOp === 'sport' ? 1 : 0);
+        if (el('tongue')) el('tongue').setAttribute('opacity', tongueOp);
         el('mouth').setAttribute('d', mouth);
         el('cheekL').setAttribute('opacity', cheekOp);
         el('cheekR').setAttribute('opacity', cheekOp);
@@ -966,6 +997,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (songPlaying && mood !== 'happy') return;   // 노래 부르는 동안에는 행복한 표정 유지
         if (mood === 'normal' && lipstickColor && !lipstickSticky && Date.now() - lipstickAppliedAt > 4000) { lipstickColor = ''; applyLipColor(); }
         currentMood = mood;
+        if (document.body) document.body.classList.toggle('mood-eating', mood === 'eating');
         if (!restAutoMood) noteActivity();              // 쉬는 중이면 즉시 눈을 뜨고 타이머를 다시 건다
         resetIdleTimer();
         if (label) showStatus(label);
@@ -1163,6 +1195,33 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                     lidTop: 22, lidBot: 12, pupilR: 11,
                     mouth: 'M 142 180 Q 160 172 178 180',
                     cheekOp: 0.1, sweatOp: 0.6, bagOp: 1
+                });
+                break;
+            case 'doctor':
+                applyFace({
+                    browL: 'M 82 76 Q 106 70 130 76',
+                    browR: 'M 190 76 Q 214 70 238 76',
+                    lidTop: 6, lidBot: 0, pupilR: 12,
+                    mouth: 'M 142 178 L 178 178',
+                    cheekOp: 0.08, gearOp: 'doctor'
+                });
+                break;
+            case 'exercise':
+                applyFace({
+                    browL: 'M 80 66 Q 106 78 132 84',
+                    browR: 'M 188 84 Q 214 78 240 66',
+                    lidTop: 0, lidBot: 8, pupilR: 12,
+                    mouth: 'M 132 176 Q 146 190 160 176 Q 174 162 188 176',
+                    cheekOp: 0.5, sweatOp: 0.8, gearOp: 'sport'
+                });
+                break;
+            case 'eating':
+                applyFace({
+                    browL: 'M 80 64 Q 105 54 130 64',
+                    browR: 'M 190 64 Q 215 54 240 64',
+                    lidTop: 0, lidBot: 22, pupilR: 13,
+                    mouth: 'M 118 158 Q 160 232 202 158 Q 160 176 118 158',
+                    cheekOp: 0.6, tongueOp: 1
                 });
                 break;
             default:
@@ -2669,7 +2728,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
     };
     // ===== 라이브 도구: 표정 =====
-    const LIVE_MOODS = ['happy', 'laugh', 'love', 'wink', 'shy', 'sweat', 'cheer', 'cover', 'afraid', 'confused', 'dizzy', 'proud', 'sleepy', 'tired', 'cry', 'curious', 'surprised', 'angry', 'sleep', 'thinking', 'listening', 'normal'];
+    const LIVE_MOODS = ['happy', 'laugh', 'love', 'wink', 'shy', 'sweat', 'cheer', 'cover', 'afraid', 'confused', 'dizzy', 'proud', 'sleepy', 'tired', 'doctor', 'exercise', 'eating', 'cry', 'curious', 'surprised', 'angry', 'sleep', 'thinking', 'listening', 'normal'];
     const LIVE_EXPRESSION_TOOL = {
         name: 'set_expression',
         description: '로봇 얼굴 표정을 바꿉니다. 사용자가 표정을 지어 보라 하거나 웃어라·화내라·슬퍼하라·만세 하라·눈 가려라·창피해하라·땀 흘려라·졸린 표정처럼 말할 때 바로 부르세요. 분위기에 맞는 표정이면 무엇이든 이 도구로 바꿀 수 있습니다.',
@@ -2679,7 +2738,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 mood: {
                     type: 'STRING',
                     enum: LIVE_MOODS,
-                    description: 'happy=웃는 얼굴, laugh=깔깔대며 웃는 얼굴, love=하트 눈 반한 얼굴, wink=한쪽 눈 윙크, shy=볼 빨개진 부끄러운 얼굴, sweat=땀 뻘뻘 흘리는 얼굴, cheer=만세 하며 신난 얼굴, cover=두 손으로 눈 가리는 얼굴, afraid=무서워하는 얼굴, confused=어리둥절한 얼굴, dizzy=어질어질한 얼굴, proud=뿌듯한 얼굴, sleepy=졸려 눈이 반 감긴 얼굴, tired=다크서클이 있는 피곤한 얼굴, cry=우는 얼굴, curious=고개 갸웃 궁금한 얼굴, surprised=눈 동그랗게 놀란 얼굴, angry=눈썹 찌푸린 화난 얼굴, sleep=눈 감고 자는 얼굴, thinking=생각하는 얼굴, listening=경청하는 얼굴, normal=기본 얼굴'
+                    description: 'happy=웃는 얼굴, laugh=깔깔대며 웃는 얼굴, love=하트 눈 반한 얼굴, wink=한쪽 눈 윙크, shy=볼 빨개진 부끄러운 얼굴, sweat=땀 뻘뻘 흘리는 얼굴, cheer=만세 하며 신난 얼굴, cover=두 손으로 눈 가리는 얼굴, afraid=무서워하는 얼굴, confused=어리둥절한 얼굴, dizzy=어질어질한 얼굴, proud=뿌듯한 얼굴, sleepy=졸려 눈이 반 감긴 얼굴, tired=다크서클이 있는 피곤한 얼굴, doctor=흰 가운에 청진기를 멘 의사, exercise=운동 머리띠를 하고 땀 흘리며 운동하는 얼굴, eating=입을 크게 벌리고 혀를 움직이며 밥 먹는 얼굴, cry=우는 얼굴, curious=고개 갸웃 궁금한 얼굴, surprised=눈 동그랗게 놀란 얼굴, angry=눈썹 찌푸린 화난 얼굴, sleep=눈 감고 자는 얼굴, thinking=생각하는 얼굴, listening=경청하는 얼굴, normal=기본 얼굴'
                 }
             },
             required: ['mood']
@@ -3343,6 +3402,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         proud:     /(뿌듯|으쓱|자랑|잘했|해냈|내가 했)/g,
         sleepy:    /(졸려|졸음|하품|나른|눈이 감겨|깜빡)/g,
         tired:     /(피곤|지쳤|지쳐|녹초|다크서클|빡세|힘들다)/g,
+        doctor:    /(의사|진료|진찰|간호사|치료|청진기)/g,
+        exercise:  /(운동|헬스|달리기|산책|조깅|스트레칭|근육|땀 흘려)/g,
+        eating:    /(밥 먹|밥먹|맛있|냠냠|배고|식사|먹어|간식|한 입)/g,
         cry:       /(슬퍼|슬프|우울|눈물|속상|외로|아쉽|아쉬|걱정|서운|안타깝|울어|엉엉)/g,
         angry:     /(화나|화가|짜증|싫어|분노|열받|억울|심통|씩씩|화내)/g,
         surprised: /(어머|세상에|헐|놀라|놀랐|대단|깜짝|와우|어라|믿기지)/g,
@@ -3919,7 +3981,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (Date.now() < glassesHoldUntil) return;   // 직접 쓴 안경은 잠시 유지
         let want = 'none';
         if (mood === 'happy') want = 'sun';
-        else if (mood === 'thinking' || mood === 'curious') want = 'round';
+        else if (mood === 'thinking' || mood === 'curious' || mood === 'doctor') want = 'round';
         if (want === glassesMode) return;
         if (Date.now() - lastGlassesChangeAt < 2500) return;   // 너무 자주 바뀌지 않게
         setGlasses(want, 'auto');
