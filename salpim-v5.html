@@ -1613,7 +1613,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     // 말로 켜고 끄기(짧고 뚜렷한 말만 받는다): "따라와" / "따라다니기 그만"·"멈춰"
-    const FOLLOW_VOICE_ON_RE = /(따라다녀|따라와|따라와요|따라와줘|따라와라|따라와봐|따라오|따라다니기(시작|켜|틀어|해))/;
+    const FOLLOW_VOICE_ON_RE = /(따라다녀|따라와|따라와요|따라와줘|따라와라|따라와봐|따라오|따라다니기(시작|켜|틀어|해)|쫓아다녀|쫓아와|쫓아와요|쫓아와줘|쫓아와라|쫓아와봐|쫓아오|쫓아다니기(시작|켜|틀어|해))/;
     const FOLLOW_VOICE_OFF_RE = /(그만따라|따라.*(그만|멈춰|정지|꺼|끄|해제)|멈춰|정지|스톱|stop)/i;
     function handleFollowVoiceCommand(text) {
         const flat = String(text || '').replace(/\s+/g, '');
