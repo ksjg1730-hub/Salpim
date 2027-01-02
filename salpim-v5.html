@@ -142,6 +142,9 @@
         }
         /* 앞카메라일 때만 좌우 반전(거울처럼) — 뒤카메라는 그대로 보여 준다 */
         #cam-pip.front #cam-video { transform: scaleX(-1); }
+        #follow-mode { background:#11151b; border:1px solid #334155; color:#e2e8f0; padding:5px 6px; border-radius:8px; font-size:12px; }
+        #follow-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+        #cam-pip.front #follow-overlay { transform: scaleX(-1); }
         /* 살핌이가 실제로 찍어서 본 화면(작은 썸네일) */
         #seen-pip {
             position: absolute;
@@ -343,6 +346,10 @@
             <button class="top-btn" id="glasses-sun-btn" onclick="toggleGlasses('sun')" title="선글라스">선글라스</button>
             <button class="top-btn" id="ble-btn" onclick="toggleBle()">BLE 연결</button>
             <button class="top-btn" id="follow-btn" onclick="toggleFollow()" title="폰 카메라로 사람을 찾아 따라가는 가벼운 자율 주행">따라다니기</button>
+            <select id="follow-mode" onchange="setFollowMode(this.value)" title="따라다니기 방식">
+                <option value="normal">일반 따라다니기</option>
+                <option value="shop">장보기 모드</option>
+            </select>
             <span id="follow-status"></span>
         </div>
     </div>
@@ -456,6 +463,7 @@
 
         <div id="cam-pip">
             <video id="cam-video" autoplay playsinline muted></video>
+            <canvas id="follow-overlay" width="480" height="270"></canvas>
         </div>
         <div id="seen-pip">
             <img id="seen-img" alt="살피가 본 화면">
@@ -1578,7 +1586,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         const fv = handleFollowVoiceCommand(promptText);
         if (fv) {
             if (fv === 'off') speak('네, 따라다니기를 멈췄어요.');
-            else setTimeout(() => { if (followOn) speak('네, 따라다닐게요.'); }, 100);
+            else setTimeout(() => { if (followOn) speak(followModeSel === 'shop' ? '네, 장보기 모드로 따라갈게요. 핸드폰을 들고 서 주세요.' : '네, 따라다닐게요.'); }, 100);
             return;
         }
         if (handleGlassesVoiceCommand(promptText)) {
@@ -1780,6 +1788,17 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     const FOLLOW_FRAME_W = 480;           // 추정용으로 줄여 그리는 프레임 너비
     const FOLLOW_CLOSE_H = 0.62;          // 사람 박스 높이 비율이 이보다 크면 다가온 것 → s
     const FOLLOW_FAR_H = 0.52;            // 이보다 작으면 먼 것 → f
+    // ===== 장보기 모드: 뒷모습(머리 상단·옷·들고 있는 핸드폰)으로 주인만 따라간다 =====
+    const FOLLOW_SHOP_CLOSE_H = 0.72;     // 마트에선 더 여유 있게 멈춘다
+    const FOLLOW_SHOP_FAR_H = 0.60;
+    const FOLLOW_SHOP_REGISTER_MS = 3000; // 켜진 뒤 이 시간 동안 기준 사람을 등록
+    const FOLLOW_SHOP_SIM_MIN = 0.62;     // 이 미만은 다른 사람으로 보고 무시
+    const FOLLOW_SHOP_PHONE_BONUS = 0.15; // 손에 든 핸드폰 색·위치까지 맞으면 신뢰도 가산
+    const FOLLOW_SHOP_FWD_MAX_MS = 1200;  // 전진은 최대 1.2초만, 그 뒤 0.4초 정지 반복
+    const FOLLOW_SHOP_FWD_PAUSE_MS = 400;
+    const FOLLOW_SHOP_LOST_NOTE = '주인을 놓쳤어요 — 그 자리서 기다리는 중';
+    const FOLLOW_SHOP_LOST_SAY_MS = 30000; // 놓친 뒤 소리 안내는 30초에 한 번
+    const FOLLOW_HIST_BINS = 12;
     const FOLLOW_TF_URLS = [
         'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js',
         'https://unpkg.com/@tensorflow/tfjs@4.22.0/dist/tf.min.js'
@@ -1803,6 +1822,26 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let followErrors = 0;
     let followBadFrames = 0;
     let lastFollowVoiceAt = 0;
+    let followShopMode = false;    // 이번 따라다니기가 장보기 모드인지
+    let ownerTemplate = null;      // 주인 뒷모습 기억: 옷·머리 상단 색 히스토그램(+핸드폰 색·위치)
+    let ownerRegistered = false;
+    let ownerLost = false;
+    let ownerLastSeenAt = 0;
+    let shopFwdStartAt = -1;      // -1이면 전진 시작 전
+    let shopFwdPauseUntil = 0;
+    let shopLostSayAt = 0;
+    let followModeSel = 'normal';  // 'normal' | 'shop'
+
+    function followModeStored() { try { return localStorage.getItem('salpimFollowMode') === 'shop' ? 'shop' : 'normal'; } catch (e) { return 'normal'; } }
+    function setFollowMode(v) {
+        followModeSel = v === 'shop' ? 'shop' : 'normal';
+        try { localStorage.setItem('salpimFollowMode', followModeSel); } catch (e) {}
+        if (followOn) { showStatus('따라다니는 중에는 모드를 바꿀 수 없어요. 먼저 끄고 골라 주세요'); }
+        else if (followModeSel === 'shop') showStatus('장보기 모드 선택됨 — 따라다니기를 누르면 주인 뒷모습을 기억해요');
+        else showStatus('일반 따라다니기 선택됨');
+        updateFollowUi();
+    }
+    (function(){ followModeSel = followModeStored(); const s = document.getElementById('follow-mode'); if (s) s.value = followModeSel; })();
 
     function loadFollowScript(urls) {
         return new Promise((resolve, reject) => {
@@ -1864,7 +1903,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         const st = el('follow-status');
         if (btn) {
             btn.classList.toggle('active', followOn);
-            btn.innerText = followOn ? '따라다니기 끄기' : '따라다니기';
+            btn.innerText = followOn ? (followShopMode ? '장보기 끄기' : '따라다니기 끄기') : (followModeSel === 'shop' ? '장보기 시작' : '따라다니기');
         }
         if (st) st.textContent = followOn ? (followNote || '준비 중...') : '';
     }
@@ -1878,7 +1917,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     // 감지 결과에서 명령을 고른다: 가운데 큰 물체 → s, 사람이 좌/우 → l/r, 가운데 사람 → 거리에 따라 f/s
-    function followPick(dets, W, H) {
+    function followPick(dets, W, H, shop) {
         let person = null, blocker = null;
         for (const d of dets) {
             if (!d || !d.bbox || !d.score) continue;
@@ -1898,15 +1937,225 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
         if (!person) return { person: null, cmd: 's', note: '사람 찾는 중...' };
         if (blocker) return { person, cmd: 's', note: '앞이 막혀서 멈춤' };
+        const closeH = shop ? FOLLOW_SHOP_CLOSE_H : FOLLOW_CLOSE_H;
+        const farH = shop ? FOLLOW_SHOP_FAR_H : FOLLOW_FAR_H;
         const dx = person.cx - 0.5;
         const turning = followCmd === 'l' || followCmd === 'r';
-        const dz = turning ? 0.10 : 0.14;      // 회전을 시작한 뒤엔 조금 더 오래 돌게(떨림 방지)
+        const dz = turning ? (shop ? 0.20 : 0.10) : (shop ? 0.16 : 0.14);      // 장보기 모드는 회전을 더 둔하게
         if (dx < -dz) return { person, cmd: 'l', note: '사람이 왼쪽 — 좌회전' };
         if (dx > dz) return { person, cmd: 'r', note: '사람이 오른쪽 — 우회전' };
-        if (person.hf >= FOLLOW_CLOSE_H) return { person, cmd: 's', note: '사람이 가까움 — 정지' };
-        if (person.hf <= FOLLOW_FAR_H) return { person, cmd: 'f', note: '사람을 따라 앞으로' };
+        if (person.hf >= closeH) return { person, cmd: 's', note: '사람이 가까움 — 정지' };
+        if (person.hf <= farH) return { person, cmd: 'f', note: '사람을 따라 앞으로' };
         if (followCmd === 'f') return { person, cmd: 'f', note: '사람을 따라 앞으로' };
         return { person, cmd: 's', note: '거리 유지 — 정지' };
+    }
+
+    // ===== 장보기 모드: 색 히스토그램(12버킷)으로 뒷모습을 기억하고 주인만 고른다 =====
+    function followHist(imgData, W, H, nx0, ny0, nx1, ny1) {
+        const d = imgData && imgData.data;
+        if (!d || !W || !H || d.length < 4) return null;
+        const x0 = Math.max(0, Math.floor(nx0 * W)), x1 = Math.min(W, Math.ceil(nx1 * W));
+        const y0 = Math.max(0, Math.floor(ny0 * H)), y1 = Math.min(H, Math.ceil(ny1 * H));
+        const h = new Array(FOLLOW_HIST_BINS).fill(0);
+        let n = 0;
+        const stepX = Math.max(1, Math.floor((x1 - x0) / 18));
+        const stepY = Math.max(1, Math.floor((y1 - y0) / 12));
+        for (let y = y0; y < y1; y += stepY) {
+            for (let x = x0; x < x1; x += stepX) {
+                const i = (y * W + x) * 4;
+                if (i + 2 >= d.length) continue;
+                const rb = d[i] < 85 ? 0 : d[i] < 170 ? 1 : 2;
+                const gb = d[i + 1] < 128 ? 0 : 1;
+                const bb = d[i + 2] < 128 ? 0 : 1;
+                h[rb * 4 + gb * 2 + bb]++; n++;
+            }
+        }
+        if (!n) return null;
+        for (let i = 0; i < FOLLOW_HIST_BINS; i++) h[i] /= n;
+        return h;
+    }
+    function followHistSim(a, b) {
+        if (!a || !b) return 0;
+        let s = 0;
+        const n = Math.min(a.length, b.length);
+        for (let i = 0; i < n; i++) s += Math.min(a[i], b[i]);
+        return s;
+    }
+    function followOwnerScore(feat, tpl, cx, cy) {
+        if (!feat || !tpl || !tpl.clothes) return 0;
+        const cs = followHistSim(feat.clothes, tpl.clothes);
+        const hs = tpl.head ? followHistSim(feat.head, tpl.head) : 0;
+        let score = cs * 0.65 + hs * 0.35;
+        if (tpl.phone && feat.phone) {
+            const ps = followHistSim(feat.phone.hist, tpl.phone);
+            const pdx = Math.abs((feat.phone.dx || 0) - (tpl.phoneDx || 0));
+            const pdy = Math.abs((feat.phone.dy || 0) - (tpl.phoneDy || 0));
+            if (ps >= 0.5 && pdx <= 0.35 && pdy <= 0.5) score += FOLLOW_SHOP_PHONE_BONUS;
+        }
+        if (tpl.lastCx !== undefined) {
+            const ddx = cx - tpl.lastCx, ddy = cy - tpl.lastCy;
+            const dist = Math.sqrt(ddx * ddx + ddy * ddy);
+            if (dist < 0.25) score += 0.05;
+            else if (dist > 0.55) score -= 0.05;
+        }
+        return Math.max(0, Math.min(1, score));
+    }
+    function findPhoneInBox(dets, bbox) {
+        const x = bbox[0], y = bbox[1], w = bbox[2], h = bbox[3];
+        let best = null, bestArea = 0;
+        for (const d of (dets || [])) {
+            if (!d || d.class !== 'cell phone' || !d.bbox || d.score < 0.3) continue;
+            const px = d.bbox[0] + d.bbox[2] / 2, py = d.bbox[1] + d.bbox[3] / 2;
+            if (px < x - w * 0.1 || px > x + w * 1.1 || py < y - h * 0.05 || py > y + h * 1.05) continue;
+            const a = d.bbox[2] * d.bbox[3];
+            if (a > bestArea) { bestArea = a; best = d; }
+        }
+        return best;
+    }
+    function followPersonBoxes(dets, W, H) {
+        const out = [];
+        for (const d of (dets || [])) {
+            if (!d || !d.bbox || d.class !== 'person' || !d.score) continue;
+            const x = d.bbox[0], y = d.bbox[1], w = d.bbox[2], h = d.bbox[3];
+            const area = (w * h) / (W * H);
+            if (d.score < 0.45 || area < 0.008) continue;
+            out.push({ d, x, y, w, h, cx: (x + w / 2) / W, cy: (y + h / 2) / H, hf: h / H, area });
+        }
+        return out;
+    }
+    function followImageData(canvas) {
+        try { return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); } catch (e) { return null; }
+    }
+    function followCandidateFeature(img, W, H, box, dets) {
+        const x = box.x, y = box.y, w = box.w, h = box.h;
+        const clothes = followHist(img, W, H, (x + w * 0.15) / W, (y + h * 0.25) / H, (x + w * 0.85) / W, (y + h * 0.60) / H);
+        const head = followHist(img, W, H, (x + w * 0.20) / W, y / H, (x + w * 0.80) / W, (y + h * 0.22) / H);
+        let phone = null;
+        const ph = findPhoneInBox(dets, [x, y, w, h]);
+        if (ph) {
+            const px = ph.bbox[0], py = ph.bbox[1], pw = ph.bbox[2], phh = ph.bbox[3];
+            const hist = followHist(img, W, H, px / W, py / H, (px + pw) / W, (py + phh) / H);
+            if (hist) phone = { hist, dx: ((px + pw / 2) - (x + w / 2)) / w, dy: ((py + phh / 2) - (y + h / 2)) / h };
+        }
+        return { clothes, head, phone };
+    }
+    function followBuildOwnerTemplate(canvas, dets, personDet) {
+        const W = canvas.width, H = canvas.height;
+        const img = followImageData(canvas);
+        if (!img || !personDet || !personDet.bbox) return null;
+        const x = personDet.bbox[0], y = personDet.bbox[1], w = personDet.bbox[2], h = personDet.bbox[3];
+        const box = { x, y, w, h, cx: (x + w / 2) / W, cy: (y + h / 2) / H, hf: h / H };
+        const feat = followCandidateFeature(img, W, H, box, dets);
+        if (!feat.clothes) return null;
+        return {
+            clothes: feat.clothes, head: feat.head,
+            phone: feat.phone ? feat.phone.hist : null,
+            phoneDx: feat.phone ? feat.phone.dx : null, phoneDy: feat.phone ? feat.phone.dy : null,
+            hf: h / H, lastCx: box.cx, lastCy: box.cy
+        };
+    }
+    function followShopStep(dets, canvas, W, H, now) {
+        const boxes = followPersonBoxes(dets, W, H);
+        if (!ownerRegistered) {
+            const cands = boxes.filter(b => b.cx > 0.2 && b.cx < 0.8);
+            if (cands.length) {
+                cands.sort((a, b) => b.area - a.area);
+                const tpl = followBuildOwnerTemplate(canvas, dets, cands[0].d);
+                if (tpl) {
+                    ownerTemplate = tpl; ownerRegistered = true; ownerLost = false; ownerLastSeenAt = now; followLastSeenAt = now; followEverSeen = true;
+                    drawFollowOverlay(dets, cands[0].d, W, H);
+                    followSetCmd('s', '주인 등록됨 ✔' + (tpl.phone ? ' (핸드폰 기억함)' : '') + ' — 따라갑니다');
+                    announceFollow('주인 등록됐어요. 뒷모습을 기억할게요. 머리, 옷, 들고 있는 핸드폰.');
+                    return;
+                }
+            }
+            if (now - followStartedAt > FOLLOW_FIND_MS) { stopFollow('사람을 못 찾아서 따라다니기를 멈췄어요'); return; }
+            drawFollowOverlay(dets, null, W, H);
+            const left = Math.max(0, Math.ceil((FOLLOW_SHOP_REGISTER_MS - (now - followStartedAt)) / 1000));
+            followSetCmd('s', (now - followStartedAt < FOLLOW_SHOP_REGISTER_MS) ? ('핸드폰을 들고 서 주세요 — 기억할게요 (' + left + '초)') : '사람 찾는 중...');
+            return;
+        }
+        const img = followImageData(canvas);
+        let best = null;
+        if (img) {
+            for (const b of boxes) {
+                const feat = followCandidateFeature(img, W, H, b, dets);
+                const sc = followOwnerScore(feat, ownerTemplate, b.cx, b.cy);
+                if (sc >= FOLLOW_SHOP_SIM_MIN && (!best || sc > best.score)) best = { box: b, score: sc };
+            }
+        }
+        if (best) {
+            ownerTemplate.lastCx = best.box.cx; ownerTemplate.lastCy = best.box.cy;
+            ownerLastSeenAt = now; followLastSeenAt = now; ownerLost = false;
+            drawFollowOverlay(dets, best.box.d, W, H);
+            const ci = followShopCmd(best.box, dets, W, H, now);
+            followSetCmd(ci.cmd, '주인 따라가는 중 — ' + ci.note);
+        } else {
+            shopFwdStartAt = -1;
+            if (!ownerLost) { ownerLost = true; ownerLastSeenAt = now; }
+            drawFollowOverlay(dets, null, W, H);
+            followSetCmd('s', FOLLOW_SHOP_LOST_NOTE);
+            if (!shopLostSayAt || now - shopLostSayAt > FOLLOW_SHOP_LOST_SAY_MS) {
+                shopLostSayAt = now;
+                announceFollow('주인을 놓쳤어요. 제가 여기 있을게요.');
+            }
+        }
+    }
+    function followShopCmd(box, dets, W, H, now) {
+        let blocker = null;
+        for (const d of (dets || [])) {
+            if (!d || !d.bbox || !d.score || !d.class || d.class === 'person' || d.class === 'cell phone') continue;
+            if (d.score < 0.5) continue;
+            const x = d.bbox[0], y = d.bbox[1], w = d.bbox[2], h = d.bbox[3];
+            const cx = (x + w / 2) / W, cy = (y + h / 2) / H, area = (w * h) / (W * H);
+            if (cx > 0.25 && cx < 0.75 && cy > 0.2 && (area >= 0.18 || (w / W >= 0.45 && h / H >= 0.45))) {
+                if (!blocker || area > blocker.area) blocker = { cx, cy, area };
+            }
+        }
+        if (blocker) { shopFwdStartAt = -1; return { cmd: 's', note: '앞이 막혀서 멈춤' }; }
+        const dx = box.cx - 0.5;
+        const dz = (followCmd === 'l' || followCmd === 'r') ? 0.20 : 0.16;
+        if (dx < -dz) { shopFwdStartAt = -1; return { cmd: 'l', note: '주인이 왼쪽 — 천천히 좌회전' }; }
+        if (dx > dz) { shopFwdStartAt = -1; return { cmd: 'r', note: '주인이 오른쪽 — 천천히 우회전' }; }
+        if (box.hf >= FOLLOW_SHOP_CLOSE_H) { shopFwdStartAt = -1; return { cmd: 's', note: '가까움 — 정지' }; }
+        if (box.hf <= FOLLOW_SHOP_FAR_H) {
+            if (now < shopFwdPauseUntil) return { cmd: 's', note: '잠깐 멈춤 (안전 간격)' };
+            if (shopFwdStartAt < 0) shopFwdStartAt = now;
+            if (now - shopFwdStartAt >= FOLLOW_SHOP_FWD_MAX_MS) {
+                shopFwdStartAt = -1;
+                shopFwdPauseUntil = now + FOLLOW_SHOP_FWD_PAUSE_MS;
+                return { cmd: 's', note: '잠깐 멈춤 (안전 간격)' };
+            }
+            return { cmd: 'f', note: '주인 따라 앞으로 (짧게)' };
+        }
+        shopFwdStartAt = -1;
+        return { cmd: 's', note: '거리 유지 — 정지' };
+    }
+    function drawFollowOverlay(dets, ownerBox, W, H) {
+        const c = el('follow-overlay'); if (!c) return;
+        let ctx = null; try { ctx = c.getContext('2d'); } catch (e) { return; }
+        if (!ctx || typeof ctx.strokeRect !== 'function' || typeof ctx.beginPath !== 'function') return;
+        if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+        ctx.clearRect(0, 0, W, H);
+        const boxes = followPersonBoxes(dets || [], W, H);
+        for (const b of boxes) {
+            const isOwner = !!(ownerBox && b.d === ownerBox);
+            ctx.lineWidth = isOwner ? 4 : 2;
+            ctx.strokeStyle = isOwner ? '#22c55e' : 'rgba(203, 213, 225, 0.45)';
+            ctx.strokeRect(b.x, b.y, b.w, b.h);
+            if (isOwner) { ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(b.cx * W, b.cy * H, 5, 0, Math.PI * 2); ctx.fill(); }
+        }
+    }
+    function clearFollowOverlay() {
+        const c = el('follow-overlay'); if (!c) return;
+        try { const ctx = c.getContext('2d'); if (ctx && typeof ctx.clearRect === 'function') ctx.clearRect(0, 0, c.width, c.height); } catch (e) {}
+    }
+    function announceFollow(msg) {
+        if (!msg) return;
+        if (liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1) {
+            try { if (liveSend({ realtimeInput: { text: '[안내] ' + msg + ' 이 내용을 사용자에게 짧게 말해 주세요.' } })) return; } catch (e) {}
+        }
+        try { speak(msg); } catch (e) {}
     }
 
     function scheduleFollowTick(ms) {
@@ -1944,8 +2193,15 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             return;
         }
         if (!followOn) return;
-        const picked = followPick(dets || [], canvas.width, canvas.height);
+        const W = canvas.width, H = canvas.height;
         const now = Date.now();
+        if (followShopMode) {
+            followShopStep(dets || [], canvas, W, H, now);
+            if (!followOn) return;
+            scheduleFollowTick(Math.max(60, FOLLOW_INTERVAL_MS - (Date.now() - t0)));
+            return;
+        }
+        const picked = followPick(dets || [], W, H);
         if (picked.person) {
             followEverSeen = true;
             followLastSeenAt = now;
@@ -1971,6 +2227,10 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (followKeepTimer) { clearInterval(followKeepTimer); followKeepTimer = null; }
         followCmd = 's';
         followNote = '';
+        followShopMode = false;
+        ownerTemplate = null; ownerRegistered = false; ownerLost = false;
+        shopFwdStartAt = -1; shopFwdPauseUntil = 0;
+        clearFollowOverlay();
         updateFollowUi();
     }
 
@@ -2016,7 +2276,10 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             }
             followOn = true;
             followCmd = 's';
-            followNote = '인식 모델 불러오는 중...';
+            followShopMode = (followModeSel === 'shop');
+            ownerTemplate = null; ownerRegistered = false; ownerLost = false; ownerLastSeenAt = 0;
+            shopFwdStartAt = -1; shopFwdPauseUntil = 0; shopLostSayAt = 0;
+            followNote = followShopMode ? '뒷모습 등록 준비 중...' : '인식 모델 불러오는 중...';
             followEverSeen = false;
             followLastSeenAt = 0;
             followStartedAt = Date.now();
@@ -2036,7 +2299,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 if (!followOn) return;
                 enqueueBle(followCmd, followCmd === 's');
             }, FOLLOW_KEEP_MS);
-            showStatus('따라다니기 준비 중... (사람을 비춰 주세요)');
+            showStatus(followShopMode ? '장보기 모드 준비 중... (뒷모습을 기억할게요 — 머리·옷·들고 있는 핸드폰)' : '따라다니기 준비 중... (사람을 비춰 주세요)');
             try {
                 await ensureFollowModel();
             } catch (e) {
@@ -2044,9 +2307,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 return;
             }
             if (!followOn) return;
-            followNote = '사람 찾는 중...';
+            followNote = followShopMode ? '핸드폰을 들고 서 주세요 — 기억할게요' : '사람 찾는 중...';
             updateFollowUi();
-            showStatus('따라다니기 시작 — 카메라에 사람을 비춰 주세요');
+            showStatus(followShopMode ? '장보기 모드 시작 — 핸드폰을 들고 서 주세요 — 기억할게요' : '따라다니기 시작 — 카메라에 사람을 비춰 주세요');
             scheduleFollowTick(0);
         } finally {
             followStarting = false;
@@ -2054,11 +2317,11 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     // 말로 켜고 끄기(짧고 뚜렷한 말만 받는다): "따라와" / "따라다니기 그만"·"멈춰"
-    const FOLLOW_VOICE_ON_RE = /(따라다녀|따라와|따라와요|따라와줘|따라와라|따라와봐|따라오|따라다니기(시작|켜|틀어|해)|쫓아다녀|쫓아와|쫓아와요|쫓아와줘|쫓아와라|쫓아와봐|쫓아오|쫓아다니기(시작|켜|틀어|해))/;
-    const FOLLOW_VOICE_OFF_RE = /(그만따라|따라.*(그만|멈춰|정지|꺼|끄|해제)|멈춰|정지|스톱|stop)/i;
+    const FOLLOW_VOICE_ON_RE = /(따라다녀|따라와|따라와요|따라와줘|따라와라|따라와봐|따라오|따라다니기(시작|켜|틀어|해)|쫓아다녀|쫓아와|쫓아와요|쫓아와줘|쫓아와라|쫓아와봐|쫓아오|쫓아다니기(시작|켜|틀어|해)|장보기(모드)?(로)?(따라와|따라와줘|시작|켜|틀어|해|가자))/;
+    const FOLLOW_VOICE_OFF_RE = /(그만따라|따라.*(그만|멈춰|정지|꺼|끄|해제)|따라오지마|따라오지마라|쫓아오지마|장보기.*(그만|멈춰|꺼|끄)|멈춰|정지|스톱|stop)/i;
     function handleFollowVoiceCommand(text) {
         const flat = String(text || '').replace(/\s+/g, '');
-        if (!flat || flat.length > 14) return false;
+        if (!flat || flat.length > 20) return false;
         const now = Date.now();
         if (now - lastFollowVoiceAt < 4000) return false;
         if (followOn && FOLLOW_VOICE_OFF_RE.test(flat)) {
@@ -2068,6 +2331,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
         if (!followOn && FOLLOW_VOICE_ON_RE.test(flat)) {
             lastFollowVoiceAt = now;
+            if (/장보기/.test(flat)) { followModeSel = 'shop'; const s = el('follow-mode'); if (s) s.value = 'shop'; }
             toggleFollow();
             return 'on';
         }
@@ -2155,7 +2419,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         '최신 뉴스·속보·시세처럼 확인이 필요한 질문은 반드시 get_news 도구로 먼저 확인해 답하세요. 검색어가 뚜렷하면 query에 넣고(예: 테슬라, 경제, 반도체), 아니면 비워 두어 오늘 주요 뉴스를 받으세요. 뉴스는 특히 지어내지 말고, 도구 결과를 받지 못했으면 "지금은 뉴스를 못 불러왔다"고 솔직하게 말하세요. 구글 검색은 보충용으로만 쓰고, 검색 한도에 막혀도 get_news로 확인하세요. ' +
         '표정을 지어 보라거나 우세요·화내세요·놀라세요·잠 오는 표정처럼 말하면 반드시 set_expression 도구로 얼굴 표정을 바꾸고, 바뀐 표정을 말로 한 줄 설명하세요. 대화 중에도 말투에 맞으면 자주 표정을 바꿔 주세요. 도구 호출은 말하기 전에 바로 하고, 호출한다고 말로 알리지 마세요. ' +
         '얼굴색을 다양하게 보여 달라 하면 play_colors 도구를 부르세요. 그만하라 하면 stop_colors 도구로 멈추세요. ' +
-        '립스틱을 발라 달라 하면 set_lipstick 도구로 어울리는 색(빨강·분홍·코랄·자주)을 바르고, 지워 달라 하면 none으로 지우세요.';
+        '립스틱을 발라 달라 하면 set_lipstick 도구로 어울리는 색(빨강·분홍·코랄·자주)을 바르고, 지워 달라 하면 none으로 지우세요. ' +
+        '장보기 모드로 따라다닐 때 주인을 놓치면 "제가 여기 있을게요"처럼 짧게 안내하세요.';
 
     // ===== 라이브 도구: 날씨(Open-Meteo, API 키 없음) =====
     const LIVE_WEATHER_TOOL = {
