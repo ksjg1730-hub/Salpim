@@ -420,6 +420,33 @@
                 <rect id="lidBotR" class="smooth" x="182" y="152" width="66" height="0" fill="var(--face-bg)"/>
             </g>
 
+            <!-- 추가 표정용 요소: 하트 눈·X 눈·눈 가리는 손·땀방울 더 -->
+            <g id="heartEyes" class="smooth" opacity="0">
+                <path d="M 105 137 C 80 120 84 98 99 101 C 104 102 105 108 105 111 C 105 108 106 102 111 101 C 126 98 130 120 105 137 Z" fill="var(--face-accent)"/>
+                <path d="M 215 137 C 190 120 194 98 209 101 C 214 102 215 108 215 111 C 215 108 216 102 221 101 C 236 98 240 120 215 137 Z" fill="var(--face-accent)"/>
+            </g>
+            <g id="xEyes" class="smooth" opacity="0" stroke="var(--face-ink)" stroke-width="7" stroke-linecap="round" fill="none">
+                <path d="M 86 101 L 124 135 M 124 101 L 86 135"/>
+                <path d="M 196 101 L 234 135 M 234 101 L 196 135"/>
+            </g>
+            <g id="coverHands" class="smooth" opacity="0">
+                <ellipse cx="105" cy="120" rx="37" ry="33" fill="#f7c9a3" stroke="var(--face-ink)" stroke-width="4"/>
+                <ellipse cx="215" cy="120" rx="37" ry="33" fill="#f7c9a3" stroke="var(--face-ink)" stroke-width="4"/>
+                <path d="M 84 112 Q 105 104 126 112 M 84 122 Q 105 114 126 122 M 88 132 Q 105 125 122 132" fill="none" stroke="var(--face-ink)" stroke-width="3" stroke-linecap="round" opacity="0.5"/>
+                <path d="M 194 112 Q 215 104 236 112 M 194 122 Q 215 114 236 122 M 198 132 Q 215 125 232 132" fill="none" stroke="var(--face-ink)" stroke-width="3" stroke-linecap="round" opacity="0.5"/>
+            </g>
+            <g id="sweatMore" class="smooth" opacity="0">
+                <path d="M 62 62 Q 56 76 62 84 Q 68 76 62 62 Z" fill="var(--face-accent)"/>
+                <path d="M 274 100 Q 268 114 274 122 Q 280 114 274 100 Z" fill="var(--face-accent)"/>
+                <path d="M 46 118 Q 40 132 46 140 Q 52 132 46 118 Z" fill="var(--face-accent)"/>
+            </g>
+
+            <!-- 다크서클: 눈 아래 그늘 -->
+            <g id="darkCircles" class="smooth" opacity="0">
+                <path d="M 82 142 Q 105 158 128 142 Q 105 150 82 142 Z" fill="var(--face-ink)" opacity="0.35"/>
+                <path d="M 192 142 Q 215 158 238 142 Q 215 150 192 142 Z" fill="var(--face-ink)" opacity="0.35"/>
+            </g>
+
             <!-- 눈물 / 땀 이펙트 -->
             <path id="tearL" class="smooth" d="M 96 146 Q 90 162 96 174 Q 102 162 96 146 Z" fill="var(--face-accent)" opacity="0"/>
             <path id="tearR" class="smooth" d="M 224 146 Q 218 162 224 174 Q 230 162 224 146 Z" fill="var(--face-accent)" opacity="0"/>
@@ -610,8 +637,10 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
         }
         // ===== 다양한 표정 놀이: 이름 붙은 표정 9가지를 무작위로 하나씩 보여 준다 =====
         const EXPR_NAMES = {
-            happy: '웃는 얼굴', cry: '우는 얼굴', curious: '궁금한 얼굴', surprised: '놀란 얼굴',
-            angry: '화난 얼굴', sleep: '자는 얼굴', thinking: '생각하는 얼굴', listening: '듣는 얼굴', normal: '기본 얼굴'
+            happy: '웃는 얼굴', laugh: '깔깔 웃는 얼굴', love: '반한 얼굴', wink: '윙크', shy: '부끄러운 얼굴',
+            sweat: '땀 뻘뻘', cheer: '만세·환희에 찬 얼굴', cover: '눈 가리는 얼굴', afraid: '무서운 얼굴', confused: '어리둥절한 얼굴',
+            dizzy: '어질어질한 얼굴', proud: '뿌듯한 얼굴', sleepy: '졸린 얼굴', tired: '피곤한 얼굴(다크서클)', cry: '우는 얼굴', curious: '궁금한 얼굴',
+            surprised: '놀란 얼굴', angry: '화난 얼굴', sleep: '자는 얼굴', thinking: '생각하는 얼굴', listening: '듣는 얼굴', normal: '기본 얼굴'
         };
         const EXPR_SHOW_STEP_MS = 1600;   // 1.6초마다 다음 표정
         let exprShowActive = false;
@@ -619,12 +648,19 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
         let exprShowLeft = 0;
         let exprShowLast = '';
         let exprShowSavedMood = 'normal';
+        let exprShowOrder = [];
+        function shuffleExprs(arr) {
+            const a = arr.slice();
+            for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
+            return a;
+        }
         function exprShowTick() {
             exprShowTimer = null;
             if (!exprShowActive) return;
             if (exprShowLeft <= 0) { stopExprShow(true); return; }
-            const pool = Object.keys(EXPR_NAMES).filter(m => m !== exprShowLast);
-            const m = pool[Math.floor(Math.random() * pool.length)];
+            if (!exprShowOrder.length) exprShowOrder = shuffleExprs(Object.keys(EXPR_NAMES));
+            const m = exprShowOrder.pop();
+            if (m === exprShowLast && exprShowOrder.length) { exprShowOrder.unshift(m); return exprShowTick(); }
             exprShowLast = m;
             triggerMood(m, '표정: ' + (EXPR_NAMES[m] || m));
             exprShowLeft--;
@@ -636,11 +672,13 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
         }
         function startExprShow(count) {
             stopColorShow(true);
-            const n = (isFinite(count) && count > 0) ? Math.min(27, Math.round(count)) : 12;
+            const total = Object.keys(EXPR_NAMES).length;
+            const n = (isFinite(count) && count > 0) ? Math.min(33, Math.round(count)) : total;
             if (!exprShowActive) exprShowSavedMood = (currentMood === 'sleep' || currentMood === 'cry') ? 'normal' : currentMood;
             exprShowActive = true;
             exprShowLeft = n;
             exprShowLast = '';
+            exprShowOrder = shuffleExprs(Object.keys(EXPR_NAMES));
             const b = document.getElementById('expr-btn'); if (b) b.classList.add('active');
             exprShowTick();
             return n;
@@ -895,17 +933,25 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         el('pupilGroupR').style.transform = `translate(${dx}px, ${dy}px)`;
     }
 
-    function applyFace({ browL, browR, lidTop = 0, lidBot = 0, pupilR = 13, mouth, cheekOp = 0.18, tearOp = 0, sweatOp = 0, gazeX = 0, gazeY = 0, lip = null }) {
+    function applyFace({ browL, browR, lidTop = 0, lidBot = 0, lidTopR = lidTop, lidBotR = lidBot, pupilR = 13, mouth, cheekOp = 0.18, tearOp = 0, sweatOp = 0, sweat2Op = 0, heartOp = 0, xOp = 0, handOp = 0, bagOp = 0, gazeX = 0, gazeY = 0, lip = null }) {
         el('browL').setAttribute('d', browL);
         el('browR').setAttribute('d', browR);
         el('lidL').setAttribute('height', lidTop);
-        el('lidR').setAttribute('height', lidTop);
+        el('lidR').setAttribute('height', lidTopR);
         el('lidBotL').setAttribute('y', 152 - lidBot);
         el('lidBotL').setAttribute('height', lidBot);
-        el('lidBotR').setAttribute('y', 152 - lidBot);
-        el('lidBotR').setAttribute('height', lidBot);
+        el('lidBotR').setAttribute('y', 152 - lidBotR);
+        el('lidBotR').setAttribute('height', lidBotR);
         el('pupilL').setAttribute('r', pupilR);
         el('pupilR').setAttribute('r', pupilR);
+        const hidePupils = (heartOp > 0 || xOp > 0) ? '0' : '1';
+        if (el('pupilGroupL')) el('pupilGroupL').style.opacity = hidePupils;
+        if (el('pupilGroupR')) el('pupilGroupR').style.opacity = hidePupils;
+        if (el('heartEyes')) el('heartEyes').setAttribute('opacity', heartOp);
+        if (el('xEyes')) el('xEyes').setAttribute('opacity', xOp);
+        if (el('coverHands')) el('coverHands').setAttribute('opacity', handOp);
+        if (el('sweatMore')) el('sweatMore').setAttribute('opacity', sweat2Op);
+        if (el('darkCircles')) el('darkCircles').setAttribute('opacity', bagOp);
         el('mouth').setAttribute('d', mouth);
         el('cheekL').setAttribute('opacity', cheekOp);
         el('cheekR').setAttribute('opacity', cheekOp);
@@ -1000,6 +1046,123 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                     lidTop: 0, lidBot: 0, pupilR: 16,
                     mouth: 'M 144 174 Q 160 182 176 174',
                     cheekOp: 0.35
+                });
+                break;
+            case 'laugh':
+                applyFace({
+                    browL: 'M 80 62 Q 105 50 130 62',
+                    browR: 'M 190 62 Q 215 50 240 62',
+                    lidTop: 0, lidBot: 28, pupilR: 12,
+                    mouth: 'M 118 160 Q 160 218 202 160 Q 160 182 118 160',
+                    cheekOp: 0.7, gazeX: 0, gazeY: 0
+                });
+                break;
+            case 'love':
+                applyFace({
+                    browL: 'M 80 72 Q 105 62 130 72',
+                    browR: 'M 190 72 Q 215 62 240 72',
+                    lidTop: 0, lidBot: 0, pupilR: 13, heartOp: 1,
+                    mouth: 'M 136 166 Q 160 192 184 166',
+                    cheekOp: 0.65
+                });
+                break;
+            case 'wink':
+                applyFace({
+                    browL: 'M 80 66 Q 105 56 130 66',
+                    browR: 'M 190 78 Q 215 70 240 78',
+                    lidTop: 46, lidTopR: 0, lidBot: 0, lidBotR: 20, pupilR: 14,
+                    mouth: 'M 126 168 Q 160 198 194 168',
+                    cheekOp: 0.55
+                });
+                break;
+            case 'shy':
+                applyFace({
+                    browL: 'M 84 74 Q 106 66 128 76',
+                    browR: 'M 192 76 Q 214 66 236 74',
+                    lidTop: 4, lidBot: 4, pupilR: 10,
+                    mouth: 'M 146 176 Q 153 168 160 176 Q 167 184 174 176',
+                    cheekOp: 1, gazeX: -5, gazeY: 4
+                });
+                break;
+            case 'sweat':
+                applyFace({
+                    browL: 'M 80 70 Q 105 82 130 86',
+                    browR: 'M 190 86 Q 215 82 240 70',
+                    lidTop: 0, lidBot: 0, pupilR: 9,
+                    mouth: 'M 132 178 Q 142 170 152 178 Q 162 186 172 178 Q 180 172 188 178',
+                    cheekOp: 0.1, sweatOp: 1, sweat2Op: 1
+                });
+                break;
+            case 'cheer':
+                applyFace({
+                    browL: 'M 78 58 Q 105 44 132 58',
+                    browR: 'M 188 58 Q 215 44 242 58',
+                    lidTop: 0, lidBot: 26, pupilR: 12,
+                    mouth: 'M 114 156 Q 160 222 206 156 Q 160 180 114 156',
+                    cheekOp: 0.75, gazeY: -3
+                });
+                break;
+            case 'cover':
+                applyFace({
+                    browL: 'M 80 68 Q 105 60 130 68',
+                    browR: 'M 190 68 Q 215 60 240 68',
+                    lidTop: 0, lidBot: 0, pupilR: 13, handOp: 1,
+                    mouth: 'M 140 178 Q 160 188 180 178',
+                    cheekOp: 0.45
+                });
+                break;
+            case 'afraid':
+                applyFace({
+                    browL: 'M 82 64 Q 105 56 130 70',
+                    browR: 'M 190 70 Q 215 56 238 64',
+                    lidTop: 0, lidBot: 0, pupilR: 7,
+                    mouth: 'M 130 184 Q 140 172 150 184 Q 160 196 170 184 Q 180 172 190 184',
+                    cheekOp: 0.05, sweatOp: 0.9
+                });
+                break;
+            case 'confused':
+                applyFace({
+                    browL: 'M 80 62 Q 105 54 130 70',
+                    browR: 'M 190 82 Q 215 78 240 82',
+                    lidTop: 0, lidBot: 0, pupilR: 12,
+                    mouth: 'M 140 176 Q 150 170 160 176 Q 170 182 180 176',
+                    cheekOp: 0.15, gazeX: 6, gazeY: -3
+                });
+                break;
+            case 'dizzy':
+                applyFace({
+                    browL: 'M 82 70 L 128 78',
+                    browR: 'M 192 78 L 238 70',
+                    lidTop: 0, lidBot: 0, pupilR: 10, xOp: 1,
+                    mouth: 'M 132 176 Q 145 192 160 176 Q 175 160 188 176',
+                    cheekOp: 0.2, sweatOp: 0.5
+                });
+                break;
+            case 'proud':
+                applyFace({
+                    browL: 'M 80 66 Q 105 56 130 66',
+                    browR: 'M 190 66 Q 215 56 240 66',
+                    lidTop: 0, lidBot: 18, pupilR: 12,
+                    mouth: 'M 132 170 Q 160 198 188 170',
+                    cheekOp: 0.45, gazeY: -2
+                });
+                break;
+            case 'sleepy':
+                applyFace({
+                    browL: 'M 80 80 Q 105 74 130 80',
+                    browR: 'M 190 80 Q 215 74 240 80',
+                    lidTop: 30, lidBot: 6, pupilR: 11,
+                    mouth: 'M 146 174 Q 160 190 174 174 Q 160 168 146 174',
+                    cheekOp: 0.25, tearOp: 0.35, bagOp: 0.7
+                });
+                break;
+            case 'tired':
+                applyFace({
+                    browL: 'M 80 78 Q 105 90 130 80',
+                    browR: 'M 190 80 Q 215 90 240 78',
+                    lidTop: 22, lidBot: 12, pupilR: 11,
+                    mouth: 'M 142 180 Q 160 172 178 180',
+                    cheekOp: 0.1, sweatOp: 0.6, bagOp: 1
                 });
                 break;
             default:
@@ -2478,7 +2641,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         'QR 코드 내용을 들으면 읽은 내용을 사용자에게 그대로 알려 주고 링크면 링크라고 말해. ' +
         '날씨를 물으면 추측하지 말고 반드시 get_weather 도구로 확인한 뒤 답하세요. 지역을 말하지 않으면 location을 비워 두면 화천 기준으로 조회됩니다. 화천 기준으로 답할 때는 "화천은"처럼 자연스럽게 밝히세요. 도구 결과를 받지 못했으면 "날씨 정보를 지금은 못 불러왔다"고 솔직하게 말하세요. ' +
         '최신 뉴스·속보·시세처럼 확인이 필요한 질문은 반드시 get_news 도구로 먼저 확인해 답하세요. 검색어가 뚜렷하면 query에 넣고(예: 테슬라, 경제, 반도체), 아니면 비워 두어 오늘 주요 뉴스를 받으세요. 뉴스는 특히 지어내지 말고, 도구 결과를 받지 못했으면 "지금은 뉴스를 못 불러왔다"고 솔직하게 말하세요. 구글 검색은 보충용으로만 쓰고, 검색 한도에 막혀도 get_news로 확인하세요. ' +
-        '표정을 지어 보라거나 우세요·화내세요·놀라세요·잠 오는 표정처럼 말하면 반드시 set_expression 도구로 얼굴 표정을 바꾸고, 바뀐 표정을 말로 한 줄 설명하세요. 대화 중에도 말투에 맞으면 자주 표정을 바꿔 주세요. 도구 호출은 말하기 전에 바로 하고, 호출한다고 말로 알리지 마세요. ' +
+        '표정을 지어 보라거나 웃어라·화내라·슬퍼하라·만세 하라·눈 가려라·창피해하라·땀 흘려라·졸린 표정·피곤한 표정·환희에 찬 표정처럼 말하면 반드시 set_expression 도구로 얼굴 표정을 바꾸고, 바뀐 표정을 말로 한 줄 설명하세요. 표정은 happy·laugh·love·wink·shy·sweat·cheer·cover·afraid·confused·dizzy·proud·sleepy·tired·cry·curious·surprised·angry·sleep·thinking·listening·normal 22가지가 있으니 대화 분위기에 맞으면 자주 바꿔 주세요. 도구 호출은 말하기 전에 바로 하고, 호출한다고 말로 알리지 마세요. ' +
         '얼굴색을 다양하게 보여 달라 하면 play_colors 도구를 부르세요. 그만하라 하면 stop_colors 도구로 멈추세요. ' +
         '립스틱을 발라 달라 하면 set_lipstick 도구로 어울리는 색(빨강·분홍·코랄·자주)을 바르고, 지워 달라 하면 none으로 지우세요. ' +
         '장보기 모드로 따라다닐 때 주인을 놓치면 "제가 여기 있을게요"처럼 짧게 안내하세요.';
@@ -2506,17 +2669,17 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
     };
     // ===== 라이브 도구: 표정 =====
-    const LIVE_MOODS = ['happy', 'cry', 'curious', 'surprised', 'angry', 'sleep', 'thinking', 'listening', 'normal'];
+    const LIVE_MOODS = ['happy', 'laugh', 'love', 'wink', 'shy', 'sweat', 'cheer', 'cover', 'afraid', 'confused', 'dizzy', 'proud', 'sleepy', 'tired', 'cry', 'curious', 'surprised', 'angry', 'sleep', 'thinking', 'listening', 'normal'];
     const LIVE_EXPRESSION_TOOL = {
         name: 'set_expression',
-        description: '로봇 얼굴 표정을 바꿉니다. 사용자가 표정을 지어 보라거나 우세요·화내세요·놀라세요·잠 오는 표정처럼 말할 때 바로 부르세요.',
+        description: '로봇 얼굴 표정을 바꿉니다. 사용자가 표정을 지어 보라 하거나 웃어라·화내라·슬퍼하라·만세 하라·눈 가려라·창피해하라·땀 흘려라·졸린 표정처럼 말할 때 바로 부르세요. 분위기에 맞는 표정이면 무엇이든 이 도구로 바꿀 수 있습니다.',
         parameters: {
             type: 'OBJECT',
             properties: {
                 mood: {
                     type: 'STRING',
                     enum: LIVE_MOODS,
-                    description: 'happy=웃는 행복한 얼굴, cry=우는 얼굴, curious=고개 갸웃 궁금한 얼굴, surprised=눈 동그랗게 놀란 얼굴, angry=눈썹 찌푸린 화난 얼굴, sleep=눈 감은 자는 얼굴, thinking=생각하는 얼굴, listening=경청하는 얼굴, normal=기본 얼굴'
+                    description: 'happy=웃는 얼굴, laugh=깔깔대며 웃는 얼굴, love=하트 눈 반한 얼굴, wink=한쪽 눈 윙크, shy=볼 빨개진 부끄러운 얼굴, sweat=땀 뻘뻘 흘리는 얼굴, cheer=만세 하며 신난 얼굴, cover=두 손으로 눈 가리는 얼굴, afraid=무서워하는 얼굴, confused=어리둥절한 얼굴, dizzy=어질어질한 얼굴, proud=뿌듯한 얼굴, sleepy=졸려 눈이 반 감긴 얼굴, tired=다크서클이 있는 피곤한 얼굴, cry=우는 얼굴, curious=고개 갸웃 궁금한 얼굴, surprised=눈 동그랗게 놀란 얼굴, angry=눈썹 찌푸린 화난 얼굴, sleep=눈 감고 자는 얼굴, thinking=생각하는 얼굴, listening=경청하는 얼굴, normal=기본 얼굴'
                 }
             },
             required: ['mood']
@@ -3166,12 +3329,25 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
 
     // ===== 대화 내용에 따라 표정 짓기: 표정마다 지정된 이름과 분위기 낱말로 점수를 매겨 가장 맞는 표정을 고른다 =====
     const MOOD_WORDS = {
-        happy:     /(기뻐|기쁘|기분 좋|좋아|좋았|좋다|신나|행복|축하|고마|고맙|사랑|재밌|재미|웃겨|웃기|최고|대박|잘됐|잘 됐|즐거|반가|감사|웃어|활짝)/g,
-        cry:       /(슬퍼|슬프|우울|눈물|속상|힘들|외로|아쉽|아쉬|걱정|서운|안타깝|울어|엉엉)/g,
+        happy:     /(기뻐|기쁘|기분 좋|좋아|좋았|좋다|행복|축하|고마|고맙|재밌|재미|웃겨|웃기|최고|대박|잘됐|잘 됐|즐거|반가|감사|활짝)/g,
+        laugh:     /(ㅋㅋ|ㅎㅎ|하하|호호|깔깔|빵 터|폭소|엌ㅋ)/g,
+        love:      /(사랑해|사랑|좋아해|반했|심쿵|하트|멋져|멋진|예뻐|이뻐|귀여워)/g,
+        wink:      /(윙크|한쪽 눈)/g,
+        shy:       /(창피|부끄|쑥스|민망|얼굴 빨개)/g,
+        sweat:     /(땀|덥다|더워|당황|난감|곤란|어쩌지)/g,
+        cheer:     /(만세|환희|파이팅|화이팅|아자|힘내|가자|승리|성공|신난다|출발|해냈다)/g,
+        cover:     /(눈 가려|눈 가리|눈을 가|엄폐|숨었|안 보여)/g,
+        afraid:    /(무서|무섭|겁나|두려|소름|공포)/g,
+        confused:  /(어리둥절|헷갈|갸우뚱|이상한데|뭐지)/g,
+        dizzy:     /(어질|빙글|핑핑|혼란|으어)/g,
+        proud:     /(뿌듯|으쓱|자랑|잘했|해냈|내가 했)/g,
+        sleepy:    /(졸려|졸음|하품|나른|눈이 감겨|깜빡)/g,
+        tired:     /(피곤|지쳤|지쳐|녹초|다크서클|빡세|힘들다)/g,
+        cry:       /(슬퍼|슬프|우울|눈물|속상|외로|아쉽|아쉬|걱정|서운|안타깝|울어|엉엉)/g,
         angry:     /(화나|화가|짜증|싫어|분노|열받|억울|심통|씩씩|화내)/g,
         surprised: /(어머|세상에|헐|놀라|놀랐|대단|깜짝|와우|어라|믿기지)/g,
-        sleep:     /(졸려|피곤|잘 자|잘자|굿나잇|잠와|자야|하품|나른)/g,
-        curious:   /(궁금|신기|뭐야|뭐지|어떻게|어디|누구|무슨|알려|알고 싶)/g,
+        sleep:     /(잘 자|잘자|굿나잇|잠와|자야|자러)/g,
+        curious:   /(궁금|신기|뭐야|어떻게|어디|누구|무슨|알려|알고 싶)/g,
         thinking:  /(생각해|생각 중|생각중|잠깐|글쎄|음\.\.|흐음|고민)/g
     };
     function countMatches(re, str) {
