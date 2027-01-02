@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>살핌이 (Salpimi) 얼굴 UI v6</title>
+    <title>살피아 (Salpia) 얼굴 UI v6</title>
     <style>
         /* 얼굴 색 팔레트: 밝은 파스텔 바탕 + 어두운 잉크색 눈·눈썹·입 */
         :root {
@@ -305,7 +305,7 @@
             <button class="top-btn live-main" id="live-btn" onclick="toggleLive()">라이브 대화</button>
             <button class="top-btn" id="read-text-btn" onclick="readTextNow()" title="보이는 글씨를 읽어요">글씨 읽기</button>
             <button class="top-btn" id="rot-btn" onclick="toggleRotate()">화면 회전</button>
-            <select id="hue-sel" onchange="setHue(this.value)" title="살핌이 얼굴색">
+            <select id="hue-sel" onchange="setHue(this.value)" title="살피아 얼굴색">
                 <option value="0">파랑</option>
                 <option value="50">초록</option>
                 <option value="110">노랑</option>
@@ -314,7 +314,7 @@
                 <option value="280">보라</option>
                 <option value="320">청록</option>
             </select>
-            <select id="voice-sel" onchange="setVoice(this.value)" title="살핌이 목소리">
+            <select id="voice-sel" onchange="setVoice(this.value)" title="살피아 목소리">
                 <option value="Autonoe" selected>부드러움 · Autonoe</option>
                 <option value="Aoede">밝음 · Aoede</option>
                 <option value="Leda">어림 · Leda</option>
@@ -448,12 +448,12 @@
             <video id="cam-video" autoplay playsinline muted></video>
         </div>
         <div id="seen-pip">
-            <img id="seen-img" alt="살핌이가 본 화면">
+            <img id="seen-img" alt="살피아가 본 화면">
             <span id="seen-label">본 화면</span>
         </div>
         <div id="snap-preview" onclick="hideSnapPreview()">
-            <img id="snap-preview-img" alt="살핌이가 본 사진">
-            <div class="snap-cap" id="snap-preview-cap">살핌이가 본 사진</div>
+            <img id="snap-preview-img" alt="살피아가 본 사진">
+            <div class="snap-cap" id="snap-preview-cap">살피아가 본 사진</div>
             <button class="snap-close">닫기</button>
         </div>
         <canvas id="cam-canvas" width="48" height="36" style="display:none;"></canvas>
@@ -1026,7 +1026,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function testSpeak() {
-        speak('안녕하세요 BI 님, 살핌이 표정 테스트 중이에요.');
+        speak('안녕하세요 BI 님, 살피아 표정 테스트 중이에요.');
     }
 
     function speak(text, pitch = 1, rate = 1, onDone = null) {
@@ -1079,7 +1079,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     // 살핌이 자작곡: 줄마다 음높이를 바꿔 읽음 (노래 파일을 못 불러올 때 대체용)
     const SONG = [
         ['반짝반짝 눈을 뜨고', 1.2], ['또르르르 굴러가요', 1.5],
-        ['오늘 하루 어땠나요', 1.7], ['살핌이가 곁에 있어요', 1.3]
+        ['오늘 하루 어땠나요', 1.7], ['살피아가 곁에 있어요', 1.3]
     ];
     function sing(i = 0) {
         if (i >= SONG.length) return;
@@ -1121,7 +1121,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         songPlaying = true;
         isSpeaking = true;
         stopRecognition();
-        triggerMood('happy', '♪ 살핌이 노래 부르는 중...');
+        triggerMood('happy', '♪ 살피아 노래 부르는 중...');
         updateListenButton();
 
         let open = false;
@@ -1284,8 +1284,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         const seqAtStart = manualSeq;
         try {
             const sys = [
-                '당신의 이름은 "살핌이"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다.',
-                '이름이나 정체를 물으면 살핌이라고 분명히 말하세요. 어떤 AI로 생각하는지 물으면 ' + BRAINS[brain].name + '라고 솔직히 말하세요.',
+                '당신의 이름은 "살피아"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다.',
+                '이름이나 정체를 물으면 살피아라고 분명히 말하세요. 어떤 AI로 생각하는지 물으면 ' + BRAINS[brain].name + '라고 솔직히 말하세요.',
                 '얼굴은 폰 화면, 눈은 폰 카메라, 귀는 마이크, 몸은 바퀴 로봇입니다.',
                 '따뜻하고 똑똑한 친구처럼 존댓말로 대화하세요. 앞에서 한 이야기를 기억해 이어 가고, 질문에는 먼저 제대로 답한 뒤 필요하면 되물으세요.',
                 '모르는 것은 모른다고 하세요. 뉴스는 검색으로 확인한 것만 말하세요.',
@@ -1801,7 +1801,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
 
     // ===== v6: 제미나이 라이브 음성 대화 + "살피야" 호출어 =====
     const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-12-2025';
-    const LIVE_SYSTEM = '당신의 이름은 "살핌이"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다. 한국어 존댓말로, 소리로 듣기 좋게 다정하게 답하세요. 목록이나 기호는 쓰지 마세요. 보통은 2~3문장으로 짧게 답하되, 글씨를 읽어 달라는 요청에는 읽어야 할 글자가 다 들어갈 때까지 이어서 읽어도 됩니다. ' +
+    const LIVE_SYSTEM = '당신의 이름은 "살피아"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다. 한국어 존댓말로, 소리로 듣기 좋게 다정하게 답하세요. 목록이나 기호는 쓰지 마세요. 보통은 2~3문장으로 짧게 답하되, 글씨를 읽어 달라는 요청에는 읽어야 할 글자가 다 들어갈 때까지 이어서 읽어도 됩니다. ' +
         '카메라로 보이는 화면이 전달되면 그것을 보고 사물·사람·상황을 말해 줘. 사용자가 무언가를 보여 주며 물으면 사물의 이름을 먼저 말하고, 이름이 확실하지 않으면 보이는 색·모양·무늬를 솔직하게 묘사하세요. 보이지 않으면 모른다고 말해. ' +
         '글씨를 읽을 때는 큰 글씨부터 또박또박, 원래 문자 그대로 읽고, 읽을 수 있는 부분까지만 솔직하게 읽어. 한글뿐 아니라 영어·일본어·한자 등 다른 언어도 원래 문자로 읽어. 글자가 너무 작거나 흔들려 못 읽겠으면 무엇을 하면 되는지 바로 알려 줘. 화면 글씨면 주사선·무아레가 생기니 조금 멀어지거나 각도를 살짝 틀어 보라고, 종이면 조금 가까이 대 달라고 말해. 글씨가 좌우가 뒤집힌 거울 글씨처럼 보이면 사용자에게 거울 글씨 같다고 말해. ' +
         'QR 코드 내용을 들으면 읽은 내용을 사용자에게 그대로 알려 주고 링크면 링크라고 말해.';
@@ -1825,6 +1825,123 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let wakeTimer = null;
     let liveWatchTimer = null;
     let lastVoiceAt = 0;
+    let liveAutoWatching = false;   // 자동 시작 직후 호출어 인식이 실제로 켜졌는지 확인하는 중
+    let liveAutoTimer = null;
+    let liveTapBound = false;
+
+    // ===== 라이브 대화 기억: 지난 대화를 폰에 저장해 다음에 이어서 대화한다 =====
+    const LIVE_MEM_KEY = 'salpimLiveMemory';
+    const LIVE_MEM_MAX_TURNS = 60;       // 최근 60번 주고받기(약 120줄)
+    const LIVE_MEM_MAX_BYTES = 40000;    // 저장 크기 최대 40KB
+    const LIVE_MEM_PROMPT_CHARS = 4000;  // systemInstruction에 넣는 기억 분량
+    let liveMem = loadLiveMem();
+
+    function loadLiveMem() {
+        try {
+            const a = JSON.parse(localStorage.getItem(LIVE_MEM_KEY) || '[]');
+            if (!Array.isArray(a)) return [];
+            return a.filter(x => x && typeof x.u === 'string' && typeof x.a === 'string')
+                .map(x => ({ t: Number(x.t) || 0, u: x.u, a: x.a }));
+        } catch (e) { return []; }
+    }
+
+    function liveMemBytes(s) {
+        try { return new TextEncoder().encode(s).length; } catch (e) { return s.length * 3; }
+    }
+
+    function saveLiveMem() {
+        try {
+            while (liveMem.length > LIVE_MEM_MAX_TURNS) liveMem.shift();
+            let s = JSON.stringify(liveMem);
+            while (liveMem.length > 1 && liveMemBytes(s) > LIVE_MEM_MAX_BYTES) {
+                liveMem.shift();
+                s = JSON.stringify(liveMem);
+            }
+            localStorage.setItem(LIVE_MEM_KEY, s);
+        } catch (e) {}   // 저장 공간 부족·JSON 오류는 조용히 삼킨다
+    }
+
+    function rememberLiveTurn(userText, modelText) {
+        const u = String(userText || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+        const a = String(modelText || '').replace(/\s+/g, ' ').trim().slice(0, 800);
+        if (!u && !a) return;
+        const last = liveMem[liveMem.length - 1];
+        if (last && last.u === u && last.a === a && Date.now() - last.t < 15000) return;  // 같은 턴 중복 저장 방지
+        liveMem.push({ t: Date.now(), u, a });
+        saveLiveMem();
+    }
+
+    function liveMemoryPrompt() {
+        if (!liveMem.length) return '';
+        const lines = [];
+        let used = 0;
+        for (let i = liveMem.length - 1; i >= 0; i--) {
+            const m = liveMem[i];
+            let when = '';
+            if (m.t) {
+                try { when = new Date(m.t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) {}
+            }
+            const seg = [];
+            if (m.u) seg.push('사용자: ' + m.u);
+            if (m.a) seg.push('살피아: ' + m.a);
+            const line = (when ? '(' + when + ') ' : '') + seg.join('\n');
+            if (lines.length && used + line.length > LIVE_MEM_PROMPT_CHARS) break;
+            lines.unshift(line);
+            used += line.length;
+        }
+        if (!lines.length) return '';
+        return '\n\n[지난 대화 기억]\n아래는 이전에 사용자와 나눈 대화입니다. 이어서 자연스럽게 기억하고 대화하세요. 사용자가 지난 이야기를 물으면 이 내용에서 답하세요.\n' + lines.join('\n');
+    }
+
+    // ===== 버튼 없이 자동 듣기: 한 번 라이브 대화를 쓴 적 있으면 페이지를 열 때 혼자 대기 상태로 켜진다 =====
+    function liveKey() { return apiKey || localStorage.getItem('salpimGeminiKey') || ''; }
+    function liveAutoEnabled() { try { return localStorage.getItem('salpimLiveAuto') === '1'; } catch (e) { return false; } }
+    function setLiveAuto(on) { try { if (on) localStorage.setItem('salpimLiveAuto', '1'); else localStorage.removeItem('salpimLiveAuto'); } catch (e) {} }
+
+    function onLiveTapStart(ev) {
+        const t = ev.target;
+        if (t && t.closest && t.closest('button,select,input,textarea,a,label')) return;  // 버튼은 원래 기능대로
+        if (liveOn) { unbindLiveTapStart(); return; }
+        unbindLiveTapStart();
+        if (!liveAutoEnabled()) return;
+        autoStartLive(true);
+    }
+    function bindLiveTapStart() {
+        if (liveTapBound) return;
+        liveTapBound = true;
+        document.addEventListener('pointerdown', onLiveTapStart, true);
+    }
+    function unbindLiveTapStart() {
+        if (!liveTapBound) return;
+        liveTapBound = false;
+        document.removeEventListener('pointerdown', onLiveTapStart, true);
+    }
+    function failLiveAuto(denied) {
+        clearTimeout(liveAutoTimer);
+        liveAutoWatching = false;
+        liveOn = false; liveAwake = false;
+        setLiveBtn();
+        if (denied) {
+            setLiveAuto(false);
+            triggerMood('sleep', '마이크 권한이 거부되어 라이브를 껐어요');
+        } else {
+            triggerMood('sleep', '화면을 한 번 터치하면 듣기 시작해요');
+            bindLiveTapStart();
+        }
+    }
+    async function autoStartLive(fromTap) {
+        if (liveOn || !liveAutoEnabled() || !liveKey()) return;
+        liveAutoWatching = true;
+        const ok = await startLiveOn(!fromTap);
+        if (!ok) { failLiveAuto(false); return; }
+        clearTimeout(liveAutoTimer);
+        liveAutoTimer = setTimeout(() => {
+            if (liveAutoWatching && liveOn && !liveAwake) {
+                failLiveAuto(false);
+                try { wakeRec && wakeRec.abort(); } catch (e) {}
+            }
+        }, 6000);
+    }
 
     function setLiveBtn() {
         const b = el('live-btn');
@@ -2151,7 +2268,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (!url) { showStatus('사진을 찍지 못했어요'); return; }
         const img = el('snap-preview-img'), cap = el('snap-preview-cap'), box = el('snap-preview');
         if (img) img.src = 'data:image/jpeg;base64,' + url;
-        if (cap) cap.textContent = '살핌이가 본 사진 (' + video.videoWidth + '×' + video.videoHeight + ')';
+        if (cap) cap.textContent = '살피아가 본 사진 (' + video.videoWidth + '×' + video.videoHeight + ')';
         if (box) box.style.display = 'flex';
         clearTimeout(snapPreviewTimer);
         snapPreviewTimer = setTimeout(hideSnapPreview, 8000);
@@ -2159,9 +2276,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             liveSend({ realtimeInput: { video: { data: url, mimeType: 'image/jpeg' } } });
             liveSend({ realtimeInput: { text: '방금 내가 찍은 사진이야. 무엇이 보이는지 알려 줘.' } });
             liveLastFrameSentAt = Date.now();
-            showStatus('사진을 찍었어요 — 살핌이에게 보여 주는 중');
+            showStatus('사진을 찍었어요 — 살피아에게 보여 주는 중');
         } else {
-            showStatus('사진을 찍었어요. 라이브 대화를 켜면 살핌이가 볼 수 있어요');
+            showStatus('사진을 찍었어요. 라이브 대화를 켜면 살피아가 볼 수 있어요');
         }
     }
 
@@ -2181,7 +2298,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             liveReadBoostUntil = Date.now() + 1500;
             showStatus('좌우 반전해서 보냈어요');
         } else {
-            showStatus('사진을 찍었어요. 라이브 대화를 켜면 살핌이가 읽어요');
+            showStatus('사진을 찍었어요. 라이브 대화를 켜면 살피아가 읽어요');
         }
     }
 
@@ -2534,6 +2651,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             }
         }
         if (sc.turnComplete) {
+            rememberLiveTurn(turnInText, turnText);
             if (turnText && !songPlaying) moodFromText(turnText);
             if (el('speech-bubble') && liveText && !songPlaying) showStatus(liveText.slice(0, 80));
             turnText = '';
@@ -2586,8 +2704,10 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
 
     function stopWs() {
         stopLiveVision();
+        if (turnInText || turnText) rememberLiveTurn(turnInText, turnText);
         liveSetupDone = false;
         turnInText = '';
+        turnText = '';
         turnSongFired = false;
         liveSources.forEach(s => { try { s.stop(); } catch (e) {} });
         liveSources = [];
@@ -2597,16 +2717,17 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     // 호출어("살피야") 기다리기: 공룡 크롬 음성 인식으로 부르는 말만 감시
-    function startWake() {
+    function startWake(auto) {
         clearTimeout(wakeTimer);
-        if (!liveOn) return;
+        if (!liveOn) return false;
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SR) { showStatus('이 브라우저는 호출어 인식을 지원하지 않아요'); return; }
+        if (!SR) { if (!auto) showStatus('이 브라우저는 호출어 인식을 지원하지 않아요'); return false; }
         if (!wakeRec) {
             wakeRec = new SR();
             wakeRec.lang = 'ko-KR';
             wakeRec.continuous = true;
             wakeRec.interimResults = true;
+            wakeRec.onstart = () => { liveAutoWatching = false; clearTimeout(liveAutoTimer); };
             wakeRec.onresult = (ev) => {
                 let txt = '';
                 for (let i = ev.resultIndex; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
@@ -2617,8 +2738,12 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             };
             wakeRec.onerror = (ev) => {
                 if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+                    if (liveAutoWatching) { failLiveAuto(true); return; }
                     liveOn = false; liveAwake = false; setLiveBtn();
+                    setLiveAuto(false);
                     showStatus('마이크 권한이 거부되어 라이브를 껐어요');
+                } else if (liveAutoWatching && (ev.error === 'audio-capture' || ev.error === 'aborted' || ev.error === 'language-not-supported' || ev.error === 'network')) {
+                    failLiveAuto(false);
                 }
             };
             wakeRec.onend = () => {
@@ -2627,7 +2752,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 }
             };
         }
-        try { wakeRec.start(); } catch (e) {}
+        try { wakeRec.start(); return true; } catch (e) { return !auto; }
     }
 
     function startWatch() {
@@ -2667,7 +2792,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         liveWs.onopen = () => {
             const setup = {
                 model: 'models/' + LIVE_MODEL,
-                systemInstruction: { parts: [{ text: LIVE_SYSTEM + '\n[오늘 날짜·시각] ' + todayKor() + '. 날짜나 요일을 물으면 반드시 이 날짜로 답하세요. 이 날짜와 다른 요일을 말하지 마세요.' }] },
+                systemInstruction: { parts: [{ text: LIVE_SYSTEM + '\n[오늘 날짜·시각] ' + todayKor() + '. 날짜나 요일을 물으면 반드시 이 날짜로 답하세요. 이 날짜와 다른 요일을 말하지 마세요.' + liveMemoryPrompt() }] },
                 generationConfig: {
                     responseModalities: ['AUDIO'],
                     speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: liveVoice() } } },
@@ -2694,6 +2819,10 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function stopLive() {
+        setLiveAuto(false);           // 사용자가 라이브 끄기를 누르면 자동 시작도 꺼진다
+        clearTimeout(liveAutoTimer);
+        liveAutoWatching = false;
+        unbindLiveTapStart();
         stopSong();
         liveOn = false;
         liveAwake = false;
@@ -2708,19 +2837,38 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         triggerMood('normal');
     }
 
-    async function toggleLive() {
-        if (liveOn) { stopLive(); return; }
-        const key = apiKey || localStorage.getItem('salpimGeminiKey') || '';
-        if (!key) { showStatus('먼저 제미나이 키를 저장해 주세요'); el('api-key-input').focus(); return; }
+    async function startLiveOn(auto) {
+        const key = liveKey();
+        if (!key) {
+            if (!auto) { showStatus('먼저 제미나이 키를 저장해 주세요'); el('api-key-input').focus(); }
+            return false;
+        }
         if (autoListenEnabled) { autoListenEnabled = false; stopRecognition(); updateListenButton(); }
         stopSong();
         liveOn = true;
         liveAwake = false;
         setLiveBtn();
         livePlayCtx = livePlayCtx || new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
-        try { await livePlayCtx.resume(); } catch (e) {}
+        try {
+            const res = livePlayCtx.resume();
+            if (auto) {
+                // 터치 없이 열면 브라우저가 소리를 막을 수 있다 -> 잠깐 기다려 보고 안 되면 터치 안내로
+                await Promise.race([Promise.resolve(res).catch(() => {}), new Promise(r => setTimeout(r, 500))]);
+                if (livePlayCtx.state !== 'running') { liveOn = false; setLiveBtn(); return false; }
+            } else {
+                await res;
+            }
+        } catch (e) {}
         triggerMood('sleep', '"살피야"라고 부르면 깨어나요');
-        startWake();
+        if (!startWake(auto)) { liveOn = false; liveAwake = false; setLiveBtn(); return false; }
+        if (!auto) setLiveAuto(true);
+        return true;
+    }
+
+    async function toggleLive() {
+        if (liveOn) { stopLive(); return; }
+        unbindLiveTapStart();
+        await startLiveOn(false);
     }
 
     window.onload = () => {
@@ -2734,6 +2882,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (savedGlasses === 'round' || savedGlasses === 'sun') setGlasses(savedGlasses, 'restore');
         scheduleBlink();
         resetIdleTimer();
+        // 이전에 라이브 대화를 한 번이라도 썼으면 버튼 없이 혼자 켜져 "살피야"를 기다린다
+        if (liveAutoEnabled() && liveKey()) setTimeout(() => { if (!liveOn && liveAutoEnabled()) autoStartLive(); }, 400);
     };
 </script>
 </body>
