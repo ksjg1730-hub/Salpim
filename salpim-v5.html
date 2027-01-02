@@ -1566,7 +1566,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             }
             followOn = true;
             followCmd = 's';
-            followNote = '사람 찾는 중...';
+            followNote = '인식 모델 불러오는 중...';
             followEverSeen = false;
             followLastSeenAt = 0;
             followStartedAt = Date.now();
@@ -1594,6 +1594,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 return;
             }
             if (!followOn) return;
+            followNote = '사람 찾는 중...';
+            updateFollowUi();
             showStatus('따라다니기 시작 — 카메라에 사람을 비춰 주세요');
             scheduleFollowTick(0);
         } finally {
