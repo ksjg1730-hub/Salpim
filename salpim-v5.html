@@ -126,6 +126,8 @@
             50%  { transform: translateY(3px) rotate(-3deg) scaleY(1.12); }
             100% { transform: translateY(-2px) rotate(3deg) scaleY(0.95); }
         }
+        body.mood-old #hair path { fill: #e5e7eb; }
+        body.mood-old #hair path[stroke="#4b5563"] { stroke: #9ca3af; }
         #arms { opacity: 0; transform-origin: 160px 240px; }
         body.mood-cheer #arms { opacity: 1; animation: armsUp 0.45s cubic-bezier(.2,1.4,.4,1) both; }
         body.mood-cheer #armsL { animation: armWave 0.9s ease-in-out 0.45s infinite alternate; transform-origin: 74px 238px; }
@@ -517,6 +519,14 @@
                 <circle cx="146" cy="232" r="9" fill="#94a3b8" stroke="#0f172a" stroke-width="3"/>
                 <path d="M 206 200 Q 214 224 226 226" fill="none" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
                 <circle cx="230" cy="228" r="5" fill="#0f172a"/>
+            </g>
+            <!-- 가르마 머리: 기본으로 늘 있는 검은 머리 -->
+            <g id="hair" class="smooth" opacity="1">
+                <path d="M 44 84 Q 52 16 152 10 Q 118 24 100 56 Q 70 60 44 84 Z" fill="#1f2937"/>
+                <path d="M 276 84 Q 268 16 168 10 Q 206 24 224 56 Q 252 62 276 84 Z" fill="#1f2937"/>
+                <path d="M 156 10 Q 160 22 160 34" fill="none" stroke="var(--face-bg2)" stroke-width="4" opacity="0.55"/>
+                <path d="M 70 44 Q 92 22 122 16" fill="none" stroke="#4b5563" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+                <path d="M 250 44 Q 228 22 198 16" fill="none" stroke="#4b5563" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
             </g>
             <!-- 주름: 늙은 얼굴 표정에서만 보인다 -->
             <g id="wrinkles" class="smooth" opacity="0" fill="none" stroke="var(--face-ink)" stroke-linecap="round">
@@ -1024,7 +1034,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         el('pupilGroupR').style.transform = `translate(${dx}px, ${dy}px)`;
     }
 
-    function applyFace({ browL, browR, lidTop = 0, lidBot = 0, lidTopR = lidTop, lidBotR = lidBot, pupilR = 13, mouth, cheekOp = 0.18, tearOp = 0, sweatOp = 0, sweat2Op = 0, heartOp = 0, xOp = 0, handOp = 0, bagOp = 0, gearOp = '', tongueOp = 0, wrinkleOp = 0, gazeX = 0, gazeY = 0, lip = null }) {
+    function applyFace({ browL, browR, lidTop = 0, lidBot = 0, lidTopR = lidTop, lidBotR = lidBot, pupilR = 13, mouth, cheekOp = 0.18, tearOp = 0, sweatOp = 0, sweat2Op = 0, heartOp = 0, xOp = 0, handOp = 0, bagOp = 0, gearOp = '', tongueOp = 0, wrinkleOp = 0, hairOp = 1, gazeX = 0, gazeY = 0, lip = null }) {
         el('browL').setAttribute('d', browL);
         el('browR').setAttribute('d', browR);
         el('lidL').setAttribute('height', lidTop);
@@ -1048,7 +1058,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (el('detectiveGear')) el('detectiveGear').setAttribute('opacity', gearOp === 'detective' ? 1 : 0);
         if (el('tongue')) el('tongue').setAttribute('opacity', tongueOp);
         if (el('wrinkles')) el('wrinkles').setAttribute('opacity', wrinkleOp);
-        if (el('grayHair')) el('grayHair').setAttribute('opacity', wrinkleOp);
+        if (el('grayHair')) el('grayHair').setAttribute('opacity', 0);   // 가르마 머리가 생겨 옆 머리는 더 쓰지 않는다
+        if (el('hair')) el('hair').setAttribute('opacity', hairOp);
         el('mouth').setAttribute('d', mouth);
         el('cheekL').setAttribute('opacity', cheekOp);
         el('cheekR').setAttribute('opacity', cheekOp);
@@ -1063,7 +1074,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (songPlaying && mood !== 'happy') return;   // 노래 부르는 동안에는 행복한 표정 유지
         if (mood === 'normal' && lipstickColor && !lipstickSticky && Date.now() - lipstickAppliedAt > 4000) { lipstickColor = ''; applyLipColor(); }
         currentMood = mood;
-        if (document.body) { document.body.classList.toggle('mood-eating', mood === 'eating'); document.body.classList.toggle('mood-cheer', mood === 'cheer'); }
+        if (document.body) { document.body.classList.toggle('mood-eating', mood === 'eating'); document.body.classList.toggle('mood-cheer', mood === 'cheer'); document.body.classList.toggle('mood-old', mood === 'old'); }
         if (!restAutoMood) noteActivity();              // 쉬는 중이면 즉시 눈을 뜨고 타이머를 다시 건다
         resetIdleTimer();
         if (label) showStatus(label);
