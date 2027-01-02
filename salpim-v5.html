@@ -518,6 +518,22 @@
                 <path d="M 206 200 Q 214 224 226 226" fill="none" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
                 <circle cx="230" cy="228" r="5" fill="#0f172a"/>
             </g>
+            <!-- 주름: 늙은 얼굴 표정에서만 보인다 -->
+            <g id="wrinkles" class="smooth" opacity="0" fill="none" stroke="var(--face-ink)" stroke-linecap="round">
+                <path d="M 108 52 Q 160 44 212 52" stroke-width="4" opacity="0.45"/>
+                <path d="M 118 64 Q 160 58 202 64" stroke-width="3.5" opacity="0.4"/>
+                <path d="M 126 76 Q 160 71 194 76" stroke-width="3" opacity="0.35"/>
+                <path d="M 70 112 L 46 102 M 70 124 L 44 124 M 72 136 L 48 146" stroke-width="3.5" opacity="0.5"/>
+                <path d="M 250 112 L 274 102 M 250 124 L 276 124 M 248 136 L 272 146" stroke-width="3.5" opacity="0.5"/>
+                <path d="M 132 156 Q 118 170 112 190" stroke-width="3.5" opacity="0.45"/>
+                <path d="M 188 156 Q 202 170 208 190" stroke-width="3.5" opacity="0.45"/>
+                <path d="M 150 148 Q 144 164 146 176 M 170 148 Q 176 164 174 176" stroke-width="3" opacity="0.3"/>
+            </g>
+            <!-- 흰머리: 늙은 얼굴의 양옆 머리 -->
+            <g id="grayHair" class="smooth" opacity="0">
+                <path d="M 34 96 Q 18 120 34 160 Q 30 128 44 104 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="3"/>
+                <path d="M 286 96 Q 302 120 286 160 Q 290 128 276 104 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="3"/>
+            </g>
             <!-- 만세 팔: cheer 표정에서 양팔이 올라온다 -->
             <g id="arms" class="smooth" opacity="0">
                 <g id="armsL">
@@ -647,7 +663,8 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
             angry:     { bg: '#ffd9dc', bg2: '#fca5a5', ink: '#5b0a0a', accent: '#b91c1c', sclera: '#fff5f5' },   // 연한 자주·빨강
             surprised: { bg: '#f8fafc', bg2: '#dbe4ee', ink: '#1e293b', accent: '#64748b', sclera: '#ffffff' },   // 아주 바랜 청회색(하양)
             sleep:     { bg: '#1e1b4b', bg2: '#312e81', ink: '#e0e7ff', accent: '#818cf8', sclera: '#c7d2fe' },   // 어두운 남색, 글자는 밝게
-            curious:   { bg: '#d1fae5', bg2: '#a7f3d0', ink: '#064e3b', accent: '#0f766e', sclera: '#ffffff' }    // 연한 민트
+            curious:   { bg: '#d1fae5', bg2: '#a7f3d0', ink: '#064e3b', accent: '#0f766e', sclera: '#ffffff' },   // 연한 민트
+            old:       { bg: '#f7ecdd', bg2: '#e7d3b8', ink: '#3b2a20', accent: '#8a6d55', sclera: '#ffffff' }    // 바랜 베이지
         };
         const FACE_HUE_KEYS = ['warm', 'rose', 'cream', 'cocoa', 'sky', 'mint', 'lav', '0', '50', '110', '160', '230', '280', '320'];
         let colorShowActive = false;
@@ -713,7 +730,7 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
         const EXPR_NAMES = {
             happy: '웃는 얼굴', laugh: '깔깔 웃는 얼굴', love: '반한 얼굴', wink: '윙크', shy: '부끄러운 얼굴',
             sweat: '땀 뻘뻘', cheer: '만세·환희에 찬 얼굴', cover: '눈 가리는 얼굴', afraid: '무서운 얼굴', confused: '어리둥절한 얼굴',
-            dizzy: '어질어질한 얼굴', proud: '뿌듯한 얼굴', sleepy: '졸린 얼굴', tired: '피곤한 얼굴(다크서클)', doctor: '의사 가운과 청진기', exercise: '운동하는 얼굴(머리띠)', eating: '밥 먹는 얼굴(혀 움직임)', detective: '형사 얼굴(모자·코트·돋보기)', cry: '우는 얼굴', curious: '궁금한 얼굴',
+            dizzy: '어질어질한 얼굴', proud: '뿌듯한 얼굴', sleepy: '졸린 얼굴', tired: '피곤한 얼굴(다크서클)', doctor: '의사 가운과 청진기', exercise: '운동하는 얼굴(머리띠)', eating: '밥 먹는 얼굴(혀 움직임)', detective: '형사 얼굴(모자·코트·돋보기)', old: '주름진 늙은 얼굴', cry: '우는 얼굴', curious: '궁금한 얼굴',
             surprised: '놀란 얼굴', angry: '화난 얼굴', sleep: '자는 얼굴', thinking: '생각하는 얼굴', listening: '듣는 얼굴', normal: '기본 얼굴'
         };
         const EXPR_SHOW_STEP_MS = 1600;   // 1.6초마다 다음 표정
@@ -1007,7 +1024,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         el('pupilGroupR').style.transform = `translate(${dx}px, ${dy}px)`;
     }
 
-    function applyFace({ browL, browR, lidTop = 0, lidBot = 0, lidTopR = lidTop, lidBotR = lidBot, pupilR = 13, mouth, cheekOp = 0.18, tearOp = 0, sweatOp = 0, sweat2Op = 0, heartOp = 0, xOp = 0, handOp = 0, bagOp = 0, gearOp = '', tongueOp = 0, gazeX = 0, gazeY = 0, lip = null }) {
+    function applyFace({ browL, browR, lidTop = 0, lidBot = 0, lidTopR = lidTop, lidBotR = lidBot, pupilR = 13, mouth, cheekOp = 0.18, tearOp = 0, sweatOp = 0, sweat2Op = 0, heartOp = 0, xOp = 0, handOp = 0, bagOp = 0, gearOp = '', tongueOp = 0, wrinkleOp = 0, gazeX = 0, gazeY = 0, lip = null }) {
         el('browL').setAttribute('d', browL);
         el('browR').setAttribute('d', browR);
         el('lidL').setAttribute('height', lidTop);
@@ -1030,6 +1047,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (el('sportGear')) el('sportGear').setAttribute('opacity', gearOp === 'sport' ? 1 : 0);
         if (el('detectiveGear')) el('detectiveGear').setAttribute('opacity', gearOp === 'detective' ? 1 : 0);
         if (el('tongue')) el('tongue').setAttribute('opacity', tongueOp);
+        if (el('wrinkles')) el('wrinkles').setAttribute('opacity', wrinkleOp);
+        if (el('grayHair')) el('grayHair').setAttribute('opacity', wrinkleOp);
         el('mouth').setAttribute('d', mouth);
         el('cheekL').setAttribute('opacity', cheekOp);
         el('cheekR').setAttribute('opacity', cheekOp);
@@ -1269,6 +1288,15 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                     lidTop: 10, lidTopR: 2, lidBot: 0, pupilR: 12,
                     mouth: 'M 140 180 Q 160 174 182 180',
                     cheekOp: 0.1, gearOp: 'detective', gazeX: 6, gazeY: 2
+                });
+                break;
+            case 'old':
+                applyFace({
+                    browL: 'M 78 86 Q 104 76 130 84',
+                    browR: 'M 190 84 Q 216 76 242 86',
+                    lidTop: 14, lidBot: 6, pupilR: 11,
+                    mouth: 'M 134 180 Q 160 190 186 180',
+                    cheekOp: 0.25, wrinkleOp: 1
                 });
                 break;
             case 'eating':
@@ -2830,7 +2858,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
     };
     // ===== 라이브 도구: 표정 =====
-    const LIVE_MOODS = ['happy', 'laugh', 'love', 'wink', 'shy', 'sweat', 'cheer', 'cover', 'afraid', 'confused', 'dizzy', 'proud', 'sleepy', 'tired', 'doctor', 'exercise', 'eating', 'detective', 'cry', 'curious', 'surprised', 'angry', 'sleep', 'thinking', 'listening', 'normal'];
+    const LIVE_MOODS = ['happy', 'laugh', 'love', 'wink', 'shy', 'sweat', 'cheer', 'cover', 'afraid', 'confused', 'dizzy', 'proud', 'sleepy', 'tired', 'doctor', 'exercise', 'eating', 'detective', 'old', 'cry', 'curious', 'surprised', 'angry', 'sleep', 'thinking', 'listening', 'normal'];
     const LIVE_EXPRESSION_TOOL = {
         name: 'set_expression',
         description: '로봇 얼굴 표정을 바꿉니다. 사용자가 표정을 지어 보라 하거나 웃어라·화내라·슬퍼하라·만세 하라·눈 가려라·창피해하라·땀 흘려라·졸린 표정처럼 말할 때 바로 부르세요. 분위기에 맞는 표정이면 무엇이든 이 도구로 바꿀 수 있습니다.',
@@ -2840,7 +2868,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 mood: {
                     type: 'STRING',
                     enum: LIVE_MOODS,
-                    description: 'happy=웃는 얼굴, laugh=깔깔대며 웃는 얼굴, love=하트 눈 반한 얼굴, wink=한쪽 눈 윙크, shy=볼 빨개진 부끄러운 얼굴, sweat=땀 뻘뻘 흘리는 얼굴, cheer=만세 하며 신난 얼굴, cover=두 손으로 눈 가리는 얼굴, afraid=무서워하는 얼굴, confused=어리둥절한 얼굴, dizzy=어질어질한 얼굴, proud=뿌듯한 얼굴, sleepy=졸려 눈이 반 감긴 얼굴, tired=다크서클이 있는 피곤한 얼굴, doctor=흰 가운에 청진기를 멘 의사, exercise=운동 머리띠를 하고 땀 흘리며 운동하는 얼굴, eating=입을 크게 벌리고 혀를 움직이며 밥 먹는 얼굴, detective=체크 모자와 트렌치코트를 입고 돋보기를 든 형사 얼굴, cry=우는 얼굴, curious=고개 갸웃 궁금한 얼굴, surprised=눈 동그랗게 놀란 얼굴, angry=눈썹 찌푸린 화난 얼굴, sleep=눈 감고 자는 얼굴, thinking=생각하는 얼굴, listening=경청하는 얼굴, normal=기본 얼굴'
+                    description: 'happy=웃는 얼굴, laugh=깔깔대며 웃는 얼굴, love=하트 눈 반한 얼굴, wink=한쪽 눈 윙크, shy=볼 빨개진 부끄러운 얼굴, sweat=땀 뻘뻘 흘리는 얼굴, cheer=만세 하며 신난 얼굴, cover=두 손으로 눈 가리는 얼굴, afraid=무서워하는 얼굴, confused=어리둥절한 얼굴, dizzy=어질어질한 얼굴, proud=뿌듯한 얼굴, sleepy=졸려 눈이 반 감긴 얼굴, tired=다크서클이 있는 피곤한 얼굴, doctor=흰 가운에 청진기를 멘 의사, exercise=운동 머리띠를 하고 땀 흘리며 운동하는 얼굴, eating=입을 크게 벌리고 혀를 움직이며 밥 먹는 얼굴, detective=체크 모자와 트렌치코트를 입고 돋보기를 든 형사 얼굴, old=이마와 눈가에 주름이 잡고 흰머리가 난 늙은 얼굴, cry=우는 얼굴, curious=고개 갸웃 궁금한 얼굴, surprised=눈 동그랗게 놀란 얼굴, angry=눈썹 찌푸린 화난 얼굴, sleep=눈 감고 자는 얼굴, thinking=생각하는 얼굴, listening=경청하는 얼굴, normal=기본 얼굴'
                 }
             },
             required: ['mood']
@@ -3508,6 +3536,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         exercise:  /(운동|헬스|달리기|산책|조깅|스트레칭|근육|땀 흘려)/g,
         eating:    /(밥 먹|밥먹|맛있|냠냠|배고|식사|먹어|간식|한 입)/g,
         detective: /(형사|탐정|수사|단서|사건|돋보기|추리)/g,
+        old:       /(늙|노인|할머니|할아버지|주름|연세|어르신)/g,
         cry:       /(슬퍼|슬프|우울|눈물|속상|외로|아쉽|아쉬|걱정|서운|안타깝|울어|엉엉)/g,
         angry:     /(화나|화가|짜증|싫어|분노|열받|억울|심통|씩씩|화내)/g,
         surprised: /(어머|세상에|헐|놀라|놀랐|대단|깜짝|와우|어라|믿기지)/g,
