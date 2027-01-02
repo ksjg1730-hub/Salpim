@@ -1394,11 +1394,57 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }, delay);
     }
 
+    // ===== 충전 표정: 충전 중이면 밥 먹는 얼굴(냠냠), 배터리가 20% 이하면 피곤한 얼굴 =====
+    let battCharging = false, battLevel = 1, battFaceOn = false;
+    function canBatteryFaceNow() {
+        return battFaceOn && restStage === 0 && !liveAwake && !isThinking && !songPlaying && !followOn && !exprShowActive && !isSpeaking && !camActive
+            && currentMood !== 'sleep' && currentMood !== 'cry';
+    }
+    function applyBatteryMood() {
+        if (!canBatteryFaceNow()) return false;
+        if (battCharging) {
+            if (currentMood !== 'eating') {
+                restAutoMood = true;
+                try { triggerMood('eating', '충전 중... 냠냠냠'); } finally { restAutoMood = false; }
+            }
+            return true;
+        }
+        if (battLevel <= 0.2) {
+            if (currentMood !== 'tired') {
+                restAutoMood = true;
+                try { triggerMood('tired', '배터리가 얼마 없어요...'); } finally { restAutoMood = false; }
+            }
+            return true;
+        }
+        if (currentMood === 'eating' || currentMood === 'tired') {
+            restAutoMood = true;
+            try { triggerMood('normal', '충전 끝!'); } finally { restAutoMood = false; }
+        }
+        return false;
+    }
+    async function watchBattery() {
+        if (!navigator.getBattery) return;
+        try {
+            const b = await navigator.getBattery();
+            const sync = () => {
+                battCharging = !!b.charging;
+                battLevel = b.level;
+                battFaceOn = true;
+                applyBatteryMood();
+            };
+            sync();
+            b.addEventListener('chargingchange', () => { battCharging = !!b.charging; applyBatteryMood(); });
+            b.addEventListener('levelchange', () => { battLevel = b.level; applyBatteryMood(); });
+            setInterval(applyBatteryMood, 30000);   // 다른 표정이 끝난 뒤에도 다시 적용
+        } catch (e) {}
+    }
+
     // 아이들링 두리번거림 (대화·라이브·카메라·노래·따라다니기·쉬는 중에는 표정을 덮지 않는다)
     function resetIdleTimer() {
         if (idleTimer) clearTimeout(idleTimer);
         idleTimer = setTimeout(() => {
             if (restStage > 0 || liveAwake || isThinking || songPlaying || followOn || exprShowActive) return;
+            if (applyBatteryMood()) return;   // 충전 중·배터리 부족이면 두리번 대신 그 표정 유지
             if (!isSpeaking && !camActive && currentMood !== 'sleep' && currentMood !== 'cry') {
                 restAutoMood = true;
                 try { triggerMood('curious', '두리번두리번...'); } finally { restAutoMood = false; }
@@ -4391,6 +4437,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (savedGlasses === 'round' || savedGlasses === 'sun') setGlasses(savedGlasses, 'restore');
         scheduleBlink();
         resetIdleTimer();
+        watchBattery();
         // 사용자가 화면을 누르거나 키를 누르면 쉬는 상태를 즉시 깨운다
         document.addEventListener('pointerdown', () => { noteActivity(); if (colorShowActive) stopColorShow(); }, true);
         document.addEventListener('keydown', () => { noteActivity(); }, true);
