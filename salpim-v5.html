@@ -550,6 +550,14 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let talkTimer = null;
     let idleTimer = null;
     let currentMood = 'normal';
+    // 쉬는 동작(무활동 시 느린 눈 깜빡임·시선 둘러보기·나른한 반개) 상태
+    let restStage = 0;            // 0 깨어 있음, 1 조용히 쉼, 2 나른하게 눈 반쯤 감김
+    let restTimer = null;
+    let restGazeTimer = null;
+    let restDozeTimer = null;
+    let restAutoMood = false;     // 자동 두리번 표정은 사용자 활동으로 치지 않는다
+    let blinkSeq = 0;
+    let lastActivityAt = Date.now();
     let recognition = null;
     let autoListenEnabled = false;
     let isRecognizing = false;
@@ -668,9 +676,15 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     function triggerMood(mood, label = '') {
         if (songPlaying && mood !== 'happy') return;   // 노래 부르는 동안에는 행복한 표정 유지
         currentMood = mood;
+        if (!restAutoMood) noteActivity();              // 쉬는 중이면 즉시 눈을 뜨고 타이머를 다시 건다
         resetIdleTimer();
         if (label) showStatus(label);
 
+        paintMoodFace(mood);
+        autoGlassesForMood(mood);
+    }
+
+    function paintMoodFace(mood) {
         switch (mood) {
             case 'happy':
                 applyFace({
@@ -753,32 +767,154 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                     cheekOp: 0.18
                 });
         }
-        autoGlassesForMood(mood);
     }
 
-    // 자동 눈 깜빡임
+    // ===== 조용히 쉬는 동작: 무활동이 길어지면 느린 눈 깜빡임 → 가끔 시선 둘러보기 → 나른하게 눈 반쯤 감기 =====
+    const REST_START_MS = 22000;   // 22초 아무 반응이 없으면 조용히 쉬기 시작
+    const REST_DOZE_MS = 60000;    // 마지막 활동에서 1분이 지나면 나른하게 눈 반쯤 감김
+
+    function canRestNow() {
+        if (document.hidden) return false;
+        if (isSpeaking || isThinking || isRecognizing) return false;
+        if (autoListenEnabled) return false;                // 음성 듣기 켜 둔 동안
+        if (songPlaying || followOn || camActive) return false;
+        if (liveAwake) return false;                        // 라이브 대화 중
+        if (currentMood === 'sleep' || currentMood === 'cry') return false;  // 잠자는 대기·우는 표정은 그대로
+        return true;
+    }
+
+    // 사용자 활동·말·표정 변화가 있을 때마다 호출: 쉬는 중이면 즉시 눈을 뜨고 다시 타이머를 건다
+    function noteActivity() {
+        lastActivityAt = Date.now();
+        if (restStage > 0) exitRest();
+        if (restTimer) clearTimeout(restTimer);
+        restTimer = setTimeout(restTick, REST_START_MS);
+    }
+
+    function restTick() {
+        restTimer = null;
+        if (!canRestNow()) {                  // 대화·카메라 등 다른 동작 중이면 조용히 다시 기다린다
+            restTimer = setTimeout(restTick, 5000);
+            return;
+        }
+        enterRest(1);
+        if (restDozeTimer) clearTimeout(restDozeTimer);
+        restDozeTimer = setTimeout(() => {
+            restDozeTimer = null;
+            if (restStage !== 1) return;
+            if (!canRestNow()) { exitRest(); return; }
+            setRestStage(2);
+        }, Math.max(0, REST_DOZE_MS - (Date.now() - lastActivityAt)));
+    }
+
+    function applyRestFace(stage) {
+        if (stage === 2) {                    // 나른하게 눈 반쯤 감김
+            applyFace({
+                browL: 'M 80 80 Q 105 75 130 80',
+                browR: 'M 190 80 Q 215 75 240 80',
+                lidTop: 30, lidBot: 8, pupilR: 12,
+                mouth: 'M 146 175 Q 160 181 174 175',
+                cheekOp: 0.22
+            });
+        } else {                              // 조용히 쉬는 표정 (눈을 살짝 가라앉힘)
+            applyFace({
+                browL: 'M 80 78 Q 105 72 130 78',
+                browR: 'M 190 78 Q 215 72 240 78',
+                lidTop: 6, lidBot: 2, pupilR: 13,
+                mouth: 'M 136 173 Q 160 186 184 173',
+                cheekOp: 0.22
+            });
+        }
+    }
+
+    function enterRest(stage) {
+        restStage = stage;
+        blinkSeq++;
+        setLidTransition(0);
+        applyRestFace(stage);
+        if (restGazeTimer) clearTimeout(restGazeTimer);
+        restGazeTimer = setTimeout(restGazeTick, 1800 + Math.random() * 1500);
+    }
+
+    function setRestStage(stage) {
+        restStage = stage;
+        blinkSeq++;
+        applyRestFace(stage);
+    }
+
+    // 쉬는 중에만 가끔 부드럽게 좌우를 둘러본다 (대화·카메라 등이 시작되면 쉬기 종료)
+    function restGazeTick() {
+        restGazeTimer = null;
+        if (restStage === 0) return;
+        if (!canRestNow()) { exitRest(); return; }
+        const amp = restStage === 2 ? 4 : 6;
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        setGaze(Number((dir * amp * (0.7 + Math.random() * 0.3)).toFixed(1)), restStage === 2 ? 1.5 : 1);
+        restGazeTimer = setTimeout(() => {
+            restGazeTimer = null;
+            if (restStage === 0) return;
+            if (!canRestNow()) { exitRest(); return; }
+            setGaze(0, 0);
+            restGazeTimer = setTimeout(restGazeTick, restStage === 2 ? 6500 + Math.random() * 6500 : 3500 + Math.random() * 4500);
+        }, restStage === 2 ? 2400 : 1600);
+    }
+
+    // 즉시 눈을 반짝 뜨고 원래 표정으로 돌아온다
+    function exitRest() {
+        if (restStage === 0) return;
+        restStage = 0;
+        blinkSeq++;
+        if (restDozeTimer) { clearTimeout(restDozeTimer); restDozeTimer = null; }
+        if (restGazeTimer) { clearTimeout(restGazeTimer); restGazeTimer = null; }
+        setLidTransition(0);
+        paintMoodFace(currentMood);
+    }
+
+    function setLidTransition(ms) {
+        const v = ms ? ms + 'ms' : '';
+        ['lidL', 'lidR'].forEach(id => { const e = el(id); if (e) e.style.transitionDuration = v; });
+    }
+
+    function blinkRestoreTop() {
+        if (restStage === 2) return 30;
+        if (restStage === 1) return 6;
+        if (currentMood === 'angry') return 18;
+        if (currentMood === 'thinking') return 10;
+        return 0;
+    }
+
+    // 자동 눈 깜빡임 (쉬는 중에는 더 천천히, 더 오래)
     function scheduleBlink() {
-        const delay = 2600 + Math.random() * 3200;
+        const resting = restStage > 0;
+        const delay = resting
+            ? (restStage === 2 ? 5000 : 3600) + Math.random() * 2800
+            : 2600 + Math.random() * 3200;
         setTimeout(() => {
             if (currentMood !== 'sleep' && currentMood !== 'cry') {
+                const slow = restStage > 0;
+                const seq = ++blinkSeq;
+                if (slow) setLidTransition(420);
                 el('lidL').setAttribute('height', 64);
                 el('lidR').setAttribute('height', 64);
                 setTimeout(() => {
-                    const top = currentMood === 'angry' ? 18 : (currentMood === 'thinking' ? 10 : 0);
-                    el('lidL').setAttribute('height', top);
-                    el('lidR').setAttribute('height', top);
-                }, 130);
+                    if (seq !== blinkSeq) return;
+                    el('lidL').setAttribute('height', blinkRestoreTop());
+                    el('lidR').setAttribute('height', blinkRestoreTop());
+                    if (slow) setTimeout(() => { if (seq === blinkSeq) setLidTransition(0); }, 500);
+                }, slow ? 600 : 130);
             }
             scheduleBlink();
         }, delay);
     }
 
-    // 아이들링 두리번거림
+    // 아이들링 두리번거림 (대화·라이브·카메라·노래·따라다니기·쉬는 중에는 표정을 덮지 않는다)
     function resetIdleTimer() {
         if (idleTimer) clearTimeout(idleTimer);
         idleTimer = setTimeout(() => {
-            if (!isSpeaking && !camActive) {
-                triggerMood('curious', '두리번두리번...');
+            if (restStage > 0 || liveAwake || isThinking || songPlaying || followOn) return;
+            if (!isSpeaking && !camActive && currentMood !== 'sleep' && currentMood !== 'cry') {
+                restAutoMood = true;
+                try { triggerMood('curious', '두리번두리번...'); } finally { restAutoMood = false; }
                 setTimeout(() => setGaze(-7, 2), 600);
                 setTimeout(() => setGaze(7, -2), 1400);
                 setTimeout(() => setGaze(0, 0), 2200);
@@ -929,6 +1065,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         recognition.onstart = () => {
             isRecognizing = true;
             sttErrorBackoff = 0;
+            noteActivity();
             updateListenButton();
         };
 
@@ -1030,6 +1167,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function speak(text, pitch = 1, rate = 1, onDone = null) {
+        noteActivity();
         if (songPlaying) {          // 노래 재생 중에 다른 말이 나오면 노래를 멈춘다
             songAttempt++;
             songPlaying = false;
@@ -1656,6 +1794,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     window.addEventListener('beforeunload', emergencyBleStop);
 
     async function toggleFollow() {
+        noteActivity();
         if (followOn) { stopFollow('따라다니기를 멈췄어요'); return; }
         if (followStarting) return;
         followStarting = true;
@@ -1788,6 +1927,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 stopRecognition();
             } else {
                 scheduleRecognitionRestart();
+                noteActivity();
             }
         });
     }
@@ -1804,7 +1944,242 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     const LIVE_SYSTEM = '당신의 이름은 "살피아"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다. 한국어 존댓말로, 소리로 듣기 좋게 다정하게 답하세요. 목록이나 기호는 쓰지 마세요. 보통은 2~3문장으로 짧게 답하되, 글씨를 읽어 달라는 요청에는 읽어야 할 글자가 다 들어갈 때까지 이어서 읽어도 됩니다. ' +
         '카메라로 보이는 화면이 전달되면 그것을 보고 사물·사람·상황을 말해 줘. 사용자가 무언가를 보여 주며 물으면 사물의 이름을 먼저 말하고, 이름이 확실하지 않으면 보이는 색·모양·무늬를 솔직하게 묘사하세요. 보이지 않으면 모른다고 말해. ' +
         '글씨를 읽을 때는 큰 글씨부터 또박또박, 원래 문자 그대로 읽고, 읽을 수 있는 부분까지만 솔직하게 읽어. 한글뿐 아니라 영어·일본어·한자 등 다른 언어도 원래 문자로 읽어. 글자가 너무 작거나 흔들려 못 읽겠으면 무엇을 하면 되는지 바로 알려 줘. 화면 글씨면 주사선·무아레가 생기니 조금 멀어지거나 각도를 살짝 틀어 보라고, 종이면 조금 가까이 대 달라고 말해. 글씨가 좌우가 뒤집힌 거울 글씨처럼 보이면 사용자에게 거울 글씨 같다고 말해. ' +
-        'QR 코드 내용을 들으면 읽은 내용을 사용자에게 그대로 알려 주고 링크면 링크라고 말해.';
+        'QR 코드 내용을 들으면 읽은 내용을 사용자에게 그대로 알려 주고 링크면 링크라고 말해. ' +
+        '날씨를 물으면 추측하지 말고 반드시 get_weather 도구로 확인한 뒤 답하세요. 지역을 말하지 않으면 location을 비워 두면 화천 기준으로 조회됩니다. 화천 기준으로 답할 때는 "화천은"처럼 자연스럽게 밝히세요. 도구 결과를 받지 못했으면 "날씨 정보를 지금은 못 불러왔다"고 솔직하게 말하세요. ' +
+        '최신 뉴스·시세·날짜가 걸린 사실처럼 확인이 필요한 질문은 구글 검색으로 확인해 답하세요. 검색 결과가 없거나 검색을 쓸 수 없으면 지어내지 말고 "지금은 검색 한도 때문에 확인이 어렵다"고 자연스럽게 말하세요.';
+
+    // ===== 라이브 도구: 날씨(Open-Meteo, API 키 없음) =====
+    const LIVE_WEATHER_TOOL = {
+        name: 'get_weather',
+        description: '지역의 현재 날씨와 오늘·내일 최고/최저 기온, 강수 확률을 조회합니다. 지역을 말하지 않으면 화천을 기준으로 조회합니다.',
+        parameters: {
+            type: 'OBJECT',
+            properties: {
+                location: { type: 'STRING', description: '지역명(한국어 또는 영어). 예: 화천, 서울, 부산. 비우거나 생략하면 화천 기준' }
+            }
+        }
+    };
+    const HWACHEON_PLACE = { name: '화천', lat: 38.1061, lon: 127.7082 };
+    // Open-Meteo 지역 검색이 한국 지명을 잘 못 찾아서 주요 도시·강원 지역은 미리 좌표를 둔다 (첫 이름이 표시 이름)
+    const KR_WEATHER_PLACES = [
+        ['화천', 38.1061, 127.7082, '화천군 Hwacheon Hwacheon-gun'],
+        ['서울', 37.5665, 126.9780, '서울특별시 Seoul'],
+        ['부산', 35.1796, 129.0756, '부산광역시 Busan Pusan'],
+        ['대구', 35.8714, 128.6014, '대구광역시 Daegu Taegu'],
+        ['인천', 37.4563, 126.7052, '인천광역시 Incheon Inchon'],
+        ['광주', 35.1595, 126.8526, '광주광역시 Gwangju Kwangju'],
+        ['대전', 36.3504, 127.3845, '대전광역시 Daejeon Taejon'],
+        ['울산', 35.5384, 129.3114, '울산광역시 Ulsan'],
+        ['세종', 36.4800, 127.2890, '세종특별자치시 Sejong'],
+        ['수원', 37.2636, 127.0286, '수원시 Suwon'],
+        ['춘천', 37.8813, 127.7300, '춘천시 Chuncheon'],
+        ['원주', 37.3422, 127.9202, '원주시 Wonju'],
+        ['강릉', 37.7519, 128.8761, '강릉시 Gangneung Kangnung'],
+        ['속초', 38.2070, 128.5918, '속초시 Sokcho'],
+        ['양양', 38.0753, 128.6190, '양양군 Yangyang'],
+        ['인제', 38.0697, 128.1707, '인제군 Inje'],
+        ['양구', 38.1058, 127.9893, '양구군 Yanggu'],
+        ['철원', 38.1465, 127.3134, '철원군 Cheorwon'],
+        ['홍천', 37.6970, 127.8887, '홍천군 Hongcheon'],
+        ['횡성', 37.4917, 127.9846, '횡성군 Hoengseong'],
+        ['평창', 37.3705, 128.3900, '평창군 Pyeongchang'],
+        ['정선', 37.3807, 128.6608, '정선군 Jeongseon'],
+        ['태백', 37.1640, 128.9856, '태백시 Taebaek'],
+        ['삼척', 37.4499, 129.1652, '삼척시 Samcheok'],
+        ['동해', 37.5247, 129.1143, '동해시 Donghae'],
+        ['제주', 33.4996, 126.5312, '제주시 제주도 제주특별자치도 Jeju'],
+        ['서귀포', 33.2541, 126.5600, '서귀포시 Seogwipo'],
+        ['청주', 36.6424, 127.4890, '청주시 Cheongju'],
+        ['충주', 36.9910, 127.9259, '충주시 Chungju'],
+        ['제천', 37.1326, 128.1910, '제천시 Jecheon'],
+        ['천안', 36.8151, 127.1139, '천안시 Cheonan'],
+        ['서산', 36.7849, 126.4503, '서산시 Seosan'],
+        ['전주', 35.8242, 127.1480, '전주시 Jeonju'],
+        ['포항', 36.0190, 129.3435, '포항시 Pohang'],
+        ['경주', 35.8562, 129.2247, '경주시 Gyeongju'],
+        ['안동', 36.5684, 128.7294, '안동시 Andong'],
+        ['창원', 35.2280, 128.6811, '창원시 Changwon'],
+        ['김해', 35.2285, 128.8894, '김해시 Gimhae'],
+        ['여수', 34.7604, 127.6622, '여수시 Yeosu'],
+        ['목포', 34.8118, 126.3922, '목포시 Mokpo'],
+        ['안산', 37.3219, 126.8309, '안산시 Ansan'],
+        ['안양', 37.3943, 126.9568, '안양시 Anyang'],
+        ['부천', 37.5035, 126.7660, '부천시 Bucheon'],
+        ['성남', 37.4200, 127.1265, '성남시 Seongnam'],
+        ['고양', 37.6584, 126.8320, '고양시 Goyang'],
+        ['용인', 37.2411, 127.1776, '용인시 Yongin'],
+        ['화성', 37.1995, 126.8314, '화성시 Hwaseong'],
+        ['파주', 37.7599, 126.7800, '파주시 Paju'],
+        ['이천', 37.2720, 127.4350, '이천시 Icheon'],
+        ['평택', 36.9921, 127.1129, '평택시 Pyeongtaek'],
+        ['시흥', 37.3800, 126.8020, '시흥시 Siheung'],
+        ['광명', 37.4786, 126.8644, '광명시 Gwangmyeong'],
+        ['군포', 37.3617, 126.9352, '군포시 Gunpo'],
+        ['의정부', 37.7381, 127.0337, '의정부시 Uijeongbu'],
+        ['남양주', 37.6360, 127.2165, '남양주시 Namyangju'],
+        ['구리', 37.5943, 127.1296, '구리시 Guri'],
+        ['하남', 37.5393, 127.2148, '하남시 Hanam'],
+        ['김포', 37.6153, 126.7156, '김포시 Gimpo']
+    ];
+    const KR_WEATHER_INDEX = (() => {
+        const m = Object.create(null);
+        KR_WEATHER_PLACES.forEach(p => {
+            const add = (alias) => { const k = normPlaceName(alias); if (k && !m[k]) m[k] = { name: p[0], lat: p[1], lon: p[2] }; };
+            add(p[0]);
+            String(p[3] || '').split(/\s+/).forEach(add);
+        });
+        return m;
+    })();
+
+    function normPlaceName(s) {
+        let t = String(s || '').toLowerCase().replace(/\s+/g, '');
+        if (/[가-힣]/.test(t)) t = t.replace(/(특별자치시|특별자치도|특별시|광역시|시|군|구|읍|면)$/, '');
+        t = t.replace(/-?(si|gun|city)$/, '');
+        return t;
+    }
+
+    function lookupBuiltinPlace(raw) {
+        const q = String(raw == null ? '' : raw).trim();
+        if (!q) return { name: HWACHEON_PLACE.name, lat: HWACHEON_PLACE.lat, lon: HWACHEON_PLACE.lon, defaulted: true };
+        const parts = [q].concat(q.split(/[\s,]+/).filter(Boolean));
+        for (let i = 0; i < parts.length; i++) {
+            const k = normPlaceName(parts[i]);
+            if (!k) continue;
+            if (/^(집|여기|우리동네|이동네|동네|home|here)$/.test(k)) {
+                return { name: HWACHEON_PLACE.name, lat: HWACHEON_PLACE.lat, lon: HWACHEON_PLACE.lon, defaulted: true };
+            }
+            const hit = KR_WEATHER_INDEX[k];
+            if (hit) return { name: hit.name, lat: hit.lat, lon: hit.lon };
+        }
+        return null;
+    }
+
+    async function fetchJsonTimeout(url, ms) {
+        try {
+            if (typeof fetch !== 'function') return null;
+            const c = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+            const t = setTimeout(() => { try { if (c) c.abort(); } catch (e) {} }, ms);
+            try {
+                const r = await fetch(url, c ? { signal: c.signal, cache: 'no-store' } : { cache: 'no-store' });
+                if (!r || !r.ok) return null;
+                return await r.json();
+            } finally { clearTimeout(t); }
+        } catch (e) { return null; }
+    }
+
+    async function geocodePlace(raw) {
+        const base = String(raw || '').trim();
+        if (!base) return null;
+        let tries = [base];
+        if (/^[가-힣]+$/.test(base) && !/(시|군|구|도|읍|면)$/.test(base)) tries = [base, base + '시', base + '군'];
+        let fallback = null;
+        for (let i = 0; i < tries.length; i++) {
+            const url = 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(tries[i]) + '&count=5&language=ko&format=json';
+            const d = await fetchJsonTimeout(url, 5000);
+            const list = (d && Array.isArray(d.results) ? d.results : []).filter(x => x && typeof x.latitude === 'number' && typeof x.longitude === 'number');
+            if (!list.length) continue;
+            const kr = list.filter(x => x.country_code === 'KR');
+            const pool = (kr.length ? kr : list).slice().sort((a, b) => (Number(b.population) || 0) - (Number(a.population) || 0));
+            const p = pool[0];
+            const cand = { name: p.name, lat: p.latitude, lon: p.longitude };
+            if ((Number(p.population) || 0) > 5000) return cand;
+            if (!fallback) fallback = cand;
+        }
+        return fallback;
+    }
+
+    const WMO_KO = { 0:'맑음', 1:'대체로 맑음', 2:'구름 조금', 3:'흐림', 45:'안개', 48:'서리 안개', 51:'약한 이슬비', 53:'이슬비', 55:'짙은 이슬비', 56:'어는 이슬비', 57:'어는 이슬비', 61:'약한 비', 63:'비', 65:'강한 비', 66:'어는 비', 67:'어는 비', 71:'약한 눈', 73:'눈', 75:'많은 눈', 77:'눈 알갱이', 80:'약한 소나기', 81:'소나기', 82:'강한 소나기', 85:'눈 소나기', 86:'많은 눈 소나기', 95:'뇌우', 96:'우박 동반 뇌우', 99:'강한 우박 동반 뇌우' };
+    function weatherKo(code) { const k = WMO_KO[Number(code)]; return k || '날씨 정보 없음'; }
+    function num1(v) { const n = Number(v); return (v === null || v === undefined || v === '' || !isFinite(n)) ? null : Math.round(n * 10) / 10; }
+    function tempKo(v) { const n = num1(v); return n === null ? '알 수 없음' : n + '도'; }
+    function dateKo(iso, fallback) {
+        if (!iso) return fallback || '';
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
+        if (!m) return fallback || String(iso);
+        try {
+            const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+            const wd = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'][d.getDay()] || '';
+            return Number(m[2]) + '월 ' + Number(m[3]) + '일' + (wd ? ' ' + wd : '');
+        } catch (e) { return fallback || String(iso); }
+    }
+
+    function buildWeatherText(place, data, hadLocation) {
+        const cur = (data && data.current) || {};
+        const daily = (data && data.daily) || {};
+        const out = [];
+        let head = (place.name || '화천') + ' 날씨';
+        const today = dateKo(daily.time && daily.time[0]);
+        if (today) head += ' (' + today + ' 기준)';
+        if (!hadLocation) head += ' — 지역을 말하지 않아 화천 기준';
+        out.push(head + '.');
+        const curBits = [];
+        if (num1(cur.temperature_2m) !== null) curBits.push('기온 ' + tempKo(cur.temperature_2m));
+        if (num1(cur.apparent_temperature) !== null) curBits.push('체감 ' + tempKo(cur.apparent_temperature));
+        if (num1(cur.weather_code) !== null) curBits.push(weatherKo(cur.weather_code));
+        if (num1(cur.relative_humidity_2m) !== null) curBits.push('습도 ' + Math.round(Number(cur.relative_humidity_2m)) + '%');
+        if (num1(cur.wind_speed_10m) !== null) curBits.push('바람 ' + (Math.round(Number(cur.wind_speed_10m) * 10) / 10) + 'km/h');
+        if (curBits.length) out.push('지금 ' + curBits.join(', ') + '.');
+        const mx = daily.temperature_2m_max || [], mn = daily.temperature_2m_min || [], pp = daily.precipitation_probability_max || [], dc = daily.weather_code || [];
+        if (mx.length && mn.length) {
+            let s = '오늘 최고 ' + tempKo(mx[0]) + ' / 최저 ' + tempKo(mn[0]);
+            if (pp.length && pp[0] !== null && pp[0] !== undefined) s += ', 강수 확률 ' + Math.round(Number(pp[0])) + '%';
+            if (dc.length) s += ', ' + weatherKo(dc[0]);
+            out.push(s + '.');
+        }
+        if (mx.length > 1 && mn.length > 1) {
+            let s = (dateKo(daily.time && daily.time[1], '내일')) + ' 최고 ' + tempKo(mx[1]) + ' / 최저 ' + tempKo(mn[1]);
+            if (pp.length > 1 && pp[1] !== null && pp[1] !== undefined) s += ', 강수 확률 ' + Math.round(Number(pp[1])) + '%';
+            if (dc.length > 1) s += ', ' + weatherKo(dc[1]);
+            out.push(s + '.');
+        }
+        return out.join(' ');
+    }
+
+    async function getWeatherToolText(locationRaw) {
+        const q = String(locationRaw == null ? '' : locationRaw).trim();
+        let place = lookupBuiltinPlace(q);
+        const hadLocation = !!(place && !place.defaulted);
+        if (!place) place = await geocodePlace(q);
+        if (!place) return { ok: false, result: '날씨 정보를 지금은 못 불러왔어요. (' + (q || '지역') + ' 위치를 찾지 못했습니다.)' };
+        const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(place.lat) + '&longitude=' + encodeURIComponent(place.lon) +
+            '&current=temperature_2m,apparent_temperature,weather_code,relative_humidity_2m,wind_speed_10m' +
+            '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2';
+        const data = await fetchJsonTimeout(url, 6000);
+        if (!data || !data.current) return { ok: false, result: '날씨 정보를 지금은 못 불러왔어요.' };
+        try {
+            return { ok: true, result: buildWeatherText(place, data, hadLocation) };
+        } catch (e) { return { ok: false, result: '날씨 정보를 지금은 못 불러왔어요.' }; }
+    }
+
+    async function handleLiveToolCall(tc) {
+        const calls = (tc && Array.isArray(tc.functionCalls)) ? tc.functionCalls : [];
+        if (!calls.length) return;
+        const responses = [];
+        for (let i = 0; i < calls.length; i++) {
+            const fc = calls[i];
+            if (!fc || !fc.name) continue;
+            let resp;
+            if (fc.name === 'get_weather') {
+                try {
+                    const loc = (fc.args && typeof fc.args.location === 'string') ? fc.args.location : '';
+                    resp = await getWeatherToolText(loc);
+                } catch (e) { resp = { ok: false, result: '날씨 정보를 지금은 못 불러왔어요.' }; }
+            } else {
+                resp = { ok: false, result: '사용할 수 없는 도구예요.' };
+            }
+            const item = { name: fc.name, response: resp };
+            if (fc.id) item.id = fc.id;
+            responses.push(item);
+        }
+        if (!responses.length) return;
+        liveSend({ toolResponse: { functionResponses: responses } });
+    }
+
+    function liveToolsSetup() {
+        const tools = [{ functionDeclarations: [LIVE_WEATHER_TOOL] }];
+        if (!liveNoSearch) tools.unshift({ googleSearch: {} });   // 라이브 자체 구글 검색 그라운딩
+        return tools;
+    }
     const LIVE_STOP_MS = 60000;                       // 1분 조용하면 잠들기
     const WAKE_RE = /(살피|살핌|살찌|삼피|살비|알피|삶피|살표)/;
     let liveOn = false;       // 라이브 대화 켜짐 (대기 포함)
@@ -1828,6 +2203,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let liveAutoWatching = false;   // 자동 시작 직후 호출어 인식이 실제로 켜졌는지 확인하는 중
     let liveAutoTimer = null;
     let liveTapBound = false;
+    let liveNoSearch = false;     // 검색 도구가 거부되면 검색 없이 다시 연결 (세션 동안 기억)
 
     // ===== 라이브 대화 기억: 지난 대화를 폰에 저장해 다음에 이어서 대화한다 =====
     const LIVE_MEM_KEY = 'salpimLiveMemory';
@@ -2597,6 +2973,29 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
 
     function handleLive(msg) {
         if (!msg || typeof msg !== 'object') return;
+        if (msg.error) {
+            const err = msg.error || {};
+            const em = String(err.message || '');
+            const code = Number(err.code) || 0;
+            if (!liveSetupDone && !liveNoSearch) {
+                // 검색 도구 때문에 setup이 거부되면 검색 도구 없이 한 번만 다시 연결한다
+                liveNoSearch = true;
+                showStatus('라이브 연결을 다시 준비하고 있어요...');
+                const old = liveWs;
+                liveWs = null;
+                try { old && old.close(); } catch (e) {}
+                wakeLive();
+                return;
+            }
+            if (code === 429 || /quota|exceeded|rate.?limit/i.test(em)) {
+                showStatus('지금은 검색 한도 때문에 확인이 어려워요');
+            } else if (!liveSetupDone) {
+                showStatus('라이브 연결 오류');
+            }
+            return;
+        }
+        if (msg.toolCall) { handleLiveToolCall(msg.toolCall); return; }
+        if (msg.toolCallCancellation) return;
         if (msg.setupComplete) {
             liveSetupDone = true;
             try {
@@ -2778,6 +3177,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     async function wakeLive() {
         if (!liveOn) return;
         liveAwake = true;
+        noteActivity();                       // "살피야"로 깨면 쉬던 얼굴을 바로 뜬다
         lastVoiceAt = Date.now();
         liveText = ''; turnText = ''; turnSongFired = false;
         setLiveBtn();
@@ -2788,8 +3188,10 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         const url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(key);
         liveSetupDone = false;
         turnInText = '';
-        liveWs = new WebSocket(url);
-        liveWs.onopen = () => {
+        const ws = new WebSocket(url);
+        liveWs = ws;
+        ws.onopen = () => {
+            if (liveWs !== ws) return;
             const setup = {
                 model: 'models/' + LIVE_MODEL,
                 systemInstruction: { parts: [{ text: LIVE_SYSTEM + '\n[오늘 날짜·시각] ' + todayKor() + '. 날짜나 요일을 물으면 반드시 이 날짜로 답하세요. 이 날짜와 다른 요일을 말하지 마세요.' + liveMemoryPrompt() }] },
@@ -2800,19 +3202,21 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 },
                 inputAudioTranscription: {},
                 outputAudioTranscription: {},
-                realtimeInputConfig: { turnCoverage: 'TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO' }
+                realtimeInputConfig: { turnCoverage: 'TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO' },
+                tools: liveToolsSetup()
             };
-            liveWs.send(JSON.stringify({ setup }));
+            ws.send(JSON.stringify({ setup }));
         };
-        liveWs.onmessage = async (ev) => {
+        ws.onmessage = async (ev) => {
             let txt = '';
             if (typeof ev.data === 'string') txt = ev.data;
             else if (ev.data && ev.data.text) txt = await ev.data.text();
-            if (!txt) return;
+            if (!txt || liveWs !== ws) return;
             try { handleLive(JSON.parse(txt)); } catch (e) {}
         };
-        liveWs.onerror = () => { showStatus('라이브 연결 오류'); };
-        liveWs.onclose = () => {
+        ws.onerror = () => { if (liveWs === ws) showStatus('라이브 연결 오류'); };
+        ws.onclose = () => {
+            if (liveWs !== ws) return;        // 새 연결로 바뀐 뒤 옛 소켓이 닫힌 것은 무시
             if (liveOn && liveAwake) sleepLive('연결이 끊겨 대기로 돌아왔어요. "살피야"라고 부르면 다시 깨어나요');
         };
         startWatch();
@@ -2882,6 +3286,10 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (savedGlasses === 'round' || savedGlasses === 'sun') setGlasses(savedGlasses, 'restore');
         scheduleBlink();
         resetIdleTimer();
+        // 사용자가 화면을 누르거나 키를 누르면 쉬는 상태를 즉시 깨운다
+        document.addEventListener('pointerdown', () => { noteActivity(); }, true);
+        document.addEventListener('keydown', () => { noteActivity(); }, true);
+        noteActivity();
         // 이전에 라이브 대화를 한 번이라도 썼으면 버튼 없이 혼자 켜져 "살피야"를 기다린다
         if (liveAutoEnabled() && liveKey()) setTimeout(() => { if (!liveOn && liveAutoEnabled()) autoStartLive(); }, 400);
     };
