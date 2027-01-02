@@ -353,15 +353,10 @@
                 <option value="320">청록</option>
             </select>
             <select id="voice-sel" onchange="setVoice(this.value)" title="살피 목소리">
-                <option value="Autonoe" selected>부드러움 · Autonoe</option>
+                <option value="Autonoe" selected>부드러움 · Autonoe (기본)</option>
                 <option value="Aoede">밝음 · Aoede</option>
                 <option value="Leda">어림 · Leda</option>
-                <option value="Zephyr">맑음 · Zephyr</option>
                 <option value="Kore">또렷함 · Kore</option>
-                <option value="Puck">발랄 · Puck</option>
-                <option value="Charon">차분 · Charon</option>
-                <option value="Fenrir">씩씩 · Fenrir</option>
-                <option value="Orus">중후 · Orus</option>
             </select>
             <input type="password" id="api-key-input" placeholder="Gemini API 키 입력" />
             <button class="top-btn" onclick="saveApiKey()">키 저장</button>
@@ -615,7 +610,11 @@
     </div>
 
 <script>
-function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe'; }
+// 살피 라이브 목소리는 여성 목소리 4종만 쓴다 (부드러움·밝음·어림·또렷함)
+const LIVE_VOICES = ['Autonoe', 'Aoede', 'Leda', 'Kore'];
+const LIVE_VOICE_LABEL = { Autonoe: '부드러움', Aoede: '밝음', Leda: '어림', Kore: '또렷함' };
+let lastVoiceSwitchAt = 0;   // 목소리를 바꿔 재연결한 시각 (한 턴에 두 번 재연결하지 않게)
+function liveVoice(){ const v = localStorage.getItem('salpimLiveVoice'); return LIVE_VOICES.indexOf(v) >= 0 ? v : 'Autonoe'; }
         // 얼굴 색 팔레트: 밝은 파스텔 바탕(단색·옅은 그라데이션) + 어두운 잉크색 눈·눈썹·입
         const FACE_PALETTES = {
             'warm':  { bg: '#ffe6cc', bg2: '#fdc28f', ink: '#4a1f05', accent: '#c2410c', sclera: '#ffffff' },   // 살구(따뜻한 기본)
@@ -877,14 +876,24 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
         }
         (function(){ const v = savedHue(); applyFacePalette(v); const h = document.getElementById('hue-sel'); if (h) h.value = v; })();
         function setVoice(v){
+            if (LIVE_VOICES.indexOf(v) < 0) v = 'Autonoe';          // 4종 밖의 값은 기본 목소리로
+            const prev = liveVoice();
+            const name = (LIVE_VOICE_LABEL[v] || '') + ' ' + v;
             localStorage.setItem('salpimLiveVoice', v);
-            if (typeof liveOn !== 'undefined' && liveOn && liveAwake) {
+            const sel = document.getElementById('voice-sel'); if (sel) sel.value = v;
+            songVoiceBefore = null;                                   // 사용자가 직접 바꾼 목소리는 곡이 끝나도 그대로 둔다
+            if (liveOn && liveAwake) {
+                if (prev === v) { showStatus('지금 ' + name + ' 목소리예요'); return v; }
+                lastVoiceSwitchAt = Date.now();
+                stopMic();
                 stopWs();
-                showStatus('목소리를 ' + v + '로 바꿨어요. 다시 연결하는 중...');
+                showStatus('목소리를 ' + name + '로 바꿨어요. 다시 연결하는 중...');
                 wakeLive();
             } else {
-                showStatus('목소리를 ' + v + '로 바꿨어요. "살피" 또는 "살피야"라고 부르면 이 목소리로 대답니다');
+                lastVoiceSwitchAt = Date.now();
+                showStatus(prev === v ? ('지금 ' + name + ' 목소리예요') : ('목소리를 ' + name + '로 바꿨어요. "살피" 또는 "살피야"라고 부르면 이 목소리로 대답합니다'));
             }
+            return v;
         }
         (function(){ const s = document.getElementById('voice-sel'); if (s) s.value = liveVoice(); })();
 function toggleRotate(){ document.body.classList.toggle('rot90'); }
@@ -927,7 +936,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let sttErrorBackoff = 0;
     let isThinking = false;      // AI 응답 대기 중에는 마이크를 켜지 않음
     let speakSeq = 0;            // 이전 음성의 종료 이벤트 무시용
-    let songPlaying = false;     // 살핌이 노래(salpim_song.mp3) 재생 중
+    let songPlaying = false;     // 살피 노래(songs/*.mp3) 재생 중
     let manualSeq = 0;           // 손으로 조종하면 AI 주행 취소
     let aiStopTimer = null;
     let lastSurprise = 0;
@@ -1749,7 +1758,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (songPlaying) {          // 노래 재생 중에 다른 말이 나오면 노래를 멈춘다
             songAttempt++;
             songPlaying = false;
-            if (songAudio) { try { songAudio.pause(); songAudio.currentTime = 0; } catch (e) {} }
+            songVoiceBefore = null;
+            Object.keys(songAudios).forEach(f => { try { const a = songAudios[f]; a.pause(); a.currentTime = 0; } catch (e) {} });
         }
         const seq = ++speakSeq;
         isSpeaking = true;
@@ -1803,16 +1813,107 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         speak('♪ ' + SONG[i][0], SONG[i][1], 0.75, () => sing(i + 1));
     }
 
-    // "노래해" → salpim_song.mp3(약 80초)를 재생. 다시 말하면 처음부터, 못 불러오면 sing()으로 대체
-    const SONG_FILE = 'salpim_song.mp3';
-    const SONG_INTENT_RE = /노래\s*(해|불러|들려|틀어)/;
-    let songAudio = null;
+    // ===== 살피 노래 10곡 (songs/*.mp3) =====
+    // 곡마다 분위기에 맞는 목소리(voice)를 정해 둔다. 곡이 시작되면 그 목소리를 조용히 저장해 두고,
+    // 곡이 끝났을 때 라이브가 깨어 있고 목소리가 달라졌으면 그때 새 목소리로 다시 연결한다.
+    const SONGS = [
+        { id: 'salpi_theme', title: '살피 테마송', file: 'songs/01_salpi_theme.mp3', category: 'vocal', voice: 'Aoede',
+          keywords: ['테마송', '테마', '살피', '동요', '인사 노래'] },
+        { id: 'salpi_lullaby', title: '살피 자장가', file: 'songs/02_salpi_lullaby.mp3', category: 'vocal', voice: 'Autonoe',
+          keywords: ['자장가', '자장', '잘 자', '잘자', '재워', '꿈나라', '쿨쿨', '살피 자장가', '수면'] },
+        { id: 'happy_dance', title: '신나는 댄스 팝', file: 'songs/03_happy_dance.mp3', category: 'dance', voice: 'Aoede',
+          keywords: ['신나는', '신나', '댄스', '댄스 팝', '댄스팝', '파티', '흥겨운', '흥나', '업비트', '춤', '디스코'] },
+        { id: 'acoustic_rest', title: '따뜻한 어쿠스틱 기타', file: 'songs/04_acoustic_rest.mp3', category: 'acoustic', voice: 'Autonoe',
+          keywords: ['어쿠스틱', '기타', '어쿠스틱 기타', '핑거스타일', '휴식', '따뜻한', '오후 음악', '포크'] },
+        { id: 'campanella', title: '라 캄파넬라풍 클래식 피아노', file: 'songs/05_campanella_style.mp3', category: 'classic', voice: 'Kore',
+          keywords: ['캄파넬라', '라 캄파넬라', '라캄파넬라', '종소리', '종소리 피아노', '에튀드', '트릴', '화려한 피아노'] },
+        { id: 'nocturne', title: '쇼팽풍 녹턴', file: 'songs/06_nocturne_style.mp3', category: 'classic', voice: 'Autonoe',
+          keywords: ['녹턴', '야상곡', '쇼팽', '서정적인', '우아한 피아노'] },
+        { id: 'spring_baroque', title: '비발디풍 봄 현악', file: 'songs/07_spring_baroque.mp3', category: 'classic', voice: 'Leda',
+          keywords: ['봄', '비발디', '사계', '봄 현악', '봄 노래', '봄바람', '바이올린', '현악', '바로크'] },
+        { id: 'moonlight', title: '베토벤풍 월광 피아노', file: 'songs/08_moonlight_style.mp3', category: 'classic', voice: 'Autonoe',
+          keywords: ['월광', '베토벤', '달빛 소나타', '소나타', '차분한 피아노', '고요한 피아노'] },
+        { id: 'clair_de_lune', title: '드뷔시풍 달빛 피아노', file: 'songs/09_clair_de_lune_style.mp3', category: 'classic', voice: 'Autonoe',
+          keywords: ['달빛', '드뷔시', '클레르 드 뤼네', '인상파', '몽환적인', '몽환'] },
+        { id: 'waltz', title: '모차르트풍 클래식 왈츠', file: 'songs/10_classical_waltz.mp3', category: 'classic', voice: 'Leda',
+          keywords: ['왈츠', '모차르트', '3박자', '무도회', '미뉴에트'] }
+    ];
+    // 예전 살핌이 노래(salpim_song.mp3)도 지우지 않고 "옛날 노래"로 남겨 둔다
+    const LEGACY_SONG = { id: 'salpim_legacy', title: '살핌이 옛 노래', file: 'salpim_song.mp3', category: 'legacy', voice: 'Aoede',
+        keywords: ['살핌이', '옛날 노래', '예전 노래', '이전 노래', '옛 노래'] };
+
+    const songAudios = {};           // 파일별 Audio 객체 (다시 틀 때 처음부터)
+    const songFailedFiles = {};      // 불러오지 못한 파일 기억
+    let currentSong = null;          // 지금(또는 마지막으로) 튼 곡
     let songAttempt = 0;
-    let songFileFailed = false;
+    let songAltTry = 0;              // 한 요청에서 다른 곡으로 대체해 본 횟수
+    let songStartedAt = 0;           // 곡을 시작한 시각 (같은 요청이 두 번 처리되지 않게)
+    let songVoiceBefore = null;      // 곡을 틀기 전 목소리 (곡이 끝나면 이와 다르면 재연결)
+
+    function flatKo(s) { return String(s == null ? '' : s).toLowerCase().replace(/[\s~,.!?·:;'"“”‘’()\[\]\-_]+/g, ''); }
+
+    // 앞에 붙은 호출어("살피야", "살피")를 뗀다. "살피" 한 마디만은 테마송 요청으로 남긴다
+    function stripVocative(flat) {
+        const q = String(flat || '').replace(/^(살피야|살피|저기|이봐)+/, '');
+        if (q) return q;
+        return flat === '살피' ? flat : '';
+    }
+
+    function classicPool() { return SONGS.filter(s => s.category === 'classic'); }
+    function instrumentalPool() { return SONGS.filter(s => s.category !== 'vocal'); }
+
+    // 문장에서 가장 긴 키워드(또는 제목)가 이기는 곡 찾기. 예: "달빛 소나타" → '소나타'(월광)가 '달빛'(달빛 피아노)보다 길다
+    function songKeywordMatch(flat) {
+        if (!flat) return null;
+        let best = null, bestLen = 0, bestKw = '';
+        const all = SONGS.concat([LEGACY_SONG]);
+        for (const s of all) {
+            const t = flatKo(s.title);
+            if (t && flat.indexOf(t) >= 0 && t.length > bestLen) { best = s; bestLen = t.length; bestKw = t; }
+            for (const k of (s.keywords || [])) {
+                const fk = flatKo(k);
+                if (fk && flat.indexOf(fk) >= 0 && fk.length > bestLen) { best = s; bestLen = fk.length; bestKw = fk; }
+            }
+        }
+        return best ? { song: best, kw: bestKw } : null;
+    }
+
+    // 키워드만 말한 짧은 요청인지: "클래식", "라 캄파넬라", "봄", "살피야 클래식" → 참 / "봄이 왔네" → 거짓
+    const SONG_FILLER_RE = /(살피야|살피|저기|이봐|좀|하나만|하나|한곡|한번만|한번|부탁해|부탁|주세요|줘|요|만|은|는|이|가|을|를|도|로|으로|쪽|곡|노래|음악|연주곡|멜로디|야|아|봐|해|틀어|들려|불러|재생|시작)/g;
+    function isBareAfter(flat, kwFlat) {
+        if (!kwFlat) return false;
+        const rest = flat.replace(kwFlat, '');
+        return rest.replace(SONG_FILLER_RE, '').length === 0;
+    }
+
+    // 풀(곡 목록) 안에서 지금 곡 다음 곡을 고른다. 불러오지 못한 파일은 건너뛴다
+    function pickNextSong(pool) {
+        const list = (pool && pool.length) ? pool : SONGS;
+        const curIdx = currentSong ? list.indexOf(currentSong) : -1;
+        for (let k = 1; k <= list.length; k++) {
+            const s = list[(curIdx + k) % list.length];
+            if (s && !songFailedFiles[s.file]) return s;
+        }
+        return null;
+    }
+
+    function resolveSongQuery(targetQuery) {
+        const flat = stripVocative(flatKo(targetQuery));
+        const wantsNext = /(다음|다른|넥스트|next|바꿔|변경|체인지)/.test(flat);
+        const wantsReplay = /(다시|처음부터|처음|한번더|한번만더|앵콜|리플레이|repeat)/.test(flat);
+        const km = songKeywordMatch(flat);
+        if (km) return { song: km.song, reason: 'match' };
+        if (/(클래식|클래시컬|classic)/.test(flat)) return { pool: classicPool(), reason: 'genre' };
+        if (/(연주곡|피아노곡|피아노연주|현악|오케스트라|instrumental)/.test(flat)) return { pool: instrumentalPool(), reason: 'genre' };
+        if (wantsNext) return { pool: SONGS, reason: 'next' };
+        if (wantsReplay && currentSong) return { song: currentSong, reason: 'replay' };
+        return { pool: SONGS, reason: 'any' };              // 그냥 "노래해" → 순서대로 다음 곡
+    }
 
     function stopSong() {
         songAttempt++;
-        if (songAudio) { try { songAudio.pause(); songAudio.currentTime = 0; } catch (e) {} }
+        Object.keys(songAudios).forEach(f => { try { const a = songAudios[f]; a.pause(); a.currentTime = 0; } catch (e) {} });
+        songVoiceBefore = null;                 // 멈출 때는 저장해 둔 목소리만 남기고 재연결하지 않는다
         if (!songPlaying) return;
         songPlaying = false;
         clearInterval(talkTimer);
@@ -1822,9 +1923,26 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         scheduleRecognitionRestart();
     }
 
-    function playSong() {
+    function playSong(targetQuery) {
+        let pick;
+        if (targetQuery && typeof targetQuery === 'object' && targetQuery.file) pick = { song: targetQuery, reason: 'direct' };
+        else pick = resolveSongQuery(targetQuery);
+        const song = pick.song || pickNextSong(pick.pool);
+        songAltTry = 0;
+        if (!song) {                            // 틀 수 있는 파일이 하나도 없으면 TTS 소절로 대체
+            songAttempt++;
+            if (songPlaying) { songPlaying = false; clearInterval(talkTimer); isSpeaking = false; }
+            sing();
+            return null;
+        }
+        return startSong(song, pick.pool || null);
+    }
+
+    function startSong(song, pool) {
         const attempt = ++songAttempt;
-        if (songAudio) { try { songAudio.pause(); songAudio.currentTime = 0; } catch (e) {} }
+        currentSong = song;
+        songStartedAt = Date.now();
+        Object.keys(songAudios).forEach(f => { if (f !== song.file) { try { songAudios[f].pause(); } catch (e) {} } });
         clearInterval(talkTimer);
         speakSeq++;                              // 진행 중인 TTS 소절 체인 멈춤
         window.speechSynthesis?.cancel();
@@ -1837,7 +1955,15 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         songPlaying = true;
         isSpeaking = true;
         stopRecognition();
-        triggerMood('happy', '♪ 살피 노래 부르는 중...');
+        // 곡 분위기에 맞는 목소리를 조용히 저장해 둔다 (지금 연결은 끊지 않는다 — 곡이 끝난 뒤 새 목소리로 재연결)
+        if (song.voice && LIVE_VOICES.indexOf(song.voice) >= 0) {
+            if (songVoiceBefore === null) songVoiceBefore = liveVoice();
+            if (liveVoice() !== song.voice) {
+                localStorage.setItem('salpimLiveVoice', song.voice);
+                const sel = document.getElementById('voice-sel'); if (sel) sel.value = song.voice;
+            }
+        }
+        triggerMood('happy', '♪ ' + song.title + ' — 살피가 들려주는 중...');
         updateListenButton();
 
         let open = false;
@@ -1846,48 +1972,143 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             el('mouth').setAttribute('d', open ? 'M 134 166 Q 160 200 186 166' : 'M 134 172 Q 160 184 186 172');
         }, 140);
 
+        const restoreVoice = () => {            // 파일을 못 불러 TTS로 대체할 때는 목소리도 원래대로
+            if (songVoiceBefore && liveVoice() !== songVoiceBefore) {
+                localStorage.setItem('salpimLiveVoice', songVoiceBefore);
+                const sel = document.getElementById('voice-sel'); if (sel) sel.value = songVoiceBefore;
+            }
+            songVoiceBefore = null;
+        };
         const fallbackTts = () => {              // 파일을 못 불러오면 기존 TTS 소절로
             if (attempt !== songAttempt || !songPlaying) return;
             songPlaying = false;
             clearInterval(talkTimer);
             isSpeaking = false;
+            updateListenButton();
+            restoreVoice();
             sing();
         };
+        const tryAlternate = () => {             // 다른 곡 파일로 자동 대체 (한 요청에 최대 2번)
+            if (songAltTry >= 2) return false;
+            songAltTry++;
+            const alt = pickNextSong(pool || SONGS);
+            if (!alt || alt === song) return false;
+            startSong(alt, pool);
+            return true;
+        };
 
-        if (songFileFailed) { fallbackTts(); return; }
-        if (!songAudio) {
-            songAudio = new Audio(SONG_FILE);
-            songAudio.preload = 'auto';
-        }
-        const audio = songAudio;
+        if (songFailedFiles[song.file]) { fallbackTts(); return song; }
+        const audio = songAudios[song.file] || (songAudios[song.file] = new Audio(song.file));
+        audio.preload = 'auto';
         audio.onended = () => {
             if (attempt !== songAttempt) return;
             songPlaying = false;
             clearInterval(talkTimer);
             isSpeaking = false;
             updateListenButton();
+            const before = songVoiceBefore;
+            songVoiceBefore = null;
+            // 곡 분위기에 맞춰 바꿔 둔 목소리가 이전과 다르고 라이브가 깨어 있으면, 곡이 끝난 뒤 조용히 새 목소리로 이어 간다
+            if (liveOn && liveAwake && before && liveVoice() !== before) {
+                triggerMood('listening', '♪ 다 불렀어요 — ' + voiceDisplay(liveVoice()) + ' 목소리로 이어갈게요');
+                try { stopMic(); stopWs(); } catch (e) {}
+                wakeLive();
+                return;
+            }
             if (liveOn && liveAwake) triggerMood('listening', '♪ 다 불렀어요 — 듣고 있어요...');
             else triggerMood('happy', '♪ 다 불렀어요');
             scheduleRecognitionRestart();
         };
         audio.onerror = () => {
             if (attempt !== songAttempt) return;
-            songFileFailed = true;
+            songFailedFiles[song.file] = true;
+            if (tryAlternate()) return;
             fallbackTts();
         };
         try { audio.currentTime = 0; } catch (e) {}
         const p = audio.play();
         if (p && p.catch) p.catch((e) => {
             if (attempt !== songAttempt) return;
-            if (!(e && e.name === 'NotAllowedError')) songFileFailed = true;   // 파일 문제면 다음부터 바로 TTS
+            if (e && e.name === 'NotAllowedError') { fallbackTts(); return; }   // 자동재생 차단이면 TTS로만 대체
+            songFailedFiles[song.file] = true;
+            if (tryAlternate()) return;
             fallbackTts();
         });
+        return song;
+    }
+
+    // ===== 목소리 말 명령 =====
+    function voiceDisplay(v) { return ((LIVE_VOICE_LABEL[v] || '') + ' ' + v).trim(); }
+    function nextVoiceAfter(v) {
+        const i = LIVE_VOICES.indexOf(v);
+        return LIVE_VOICES[(i + 1) % LIVE_VOICES.length];
+    }
+    function voiceSwitchRecently() { return Date.now() - lastVoiceSwitchAt < 4000; }
+
+    // 목소리 낱말 해석: 'next' 또는 4종 중 하나 (flat: 공백 제거한 문장)
+    function voiceFromText(text) {
+        const flat = flatKo(text);
+        if (!flat) return null;
+        if (/(부드러운|부드럽게|차분한|차분하게|자장가|나직한|조용한목소리)/.test(flat)) return 'Autonoe';
+        if (/(밝은|밝게|신나는|신나게|발랄한|명랑한)/.test(flat)) return 'Aoede';
+        if (/(어린|어리게|귀여운|귀엽게|아이|어린이)/.test(flat)) return 'Leda';
+        if (/(또렷한|또렷하게|또박또박|아나운서|클래식|차근차근)/.test(flat)) return 'Kore';
+        if (/(다른목소리|다른음성|목소리바꿔|목소리변경|목소리놀이|목소리돌려|음성바꿔|목소리체인지|목소리넥스트|목소리다음|next)/.test(flat)) return 'next';
+        return null;
+    }
+
+    // "목소리 바꿔 줘" 같은 말 명령. 처리했으면 바뀐 목소리 이름을 돌려준다
+    function handleVoiceSwitchCommand(text) {
+        const flat = flatKo(text);
+        if (!flat) return null;
+        const intent = /(목소리|음성|말투)/.test(flat) || /(아나운서|또렷하게말|또박또박|귀엽게말|어린아이처럼|아이처럼말)/.test(flat);
+        if (!intent) return null;                    // "자장가 틀어줘"·"신나는 노래" 같은 곡 요청은 목소리 명령이 아니다
+        if (voiceSwitchRecently()) return null;      // 같은 턴에 두 번 재연결하지 않도록
+        let target = voiceFromText(flat);
+        if (!target) return null;
+        if (target === 'next') target = nextVoiceAfter(liveVoice());
+        setVoice(target);
+        return target;
+    }
+
+    // ===== 노래 말 명령 =====
+    const SONG_PLAY_VERB_RE = /(틀어|틀어줘|들려|들려줘|불러|불러줘|부르|재생|플레이|play|켜줘|켜라|틀자|듣자|듣고싶|들을래|하고싶|나와|나와줘|시작해|시작)/;
+    const SONG_NEXT_RE = /(다음곡|다음노래|다른노래|다른곡|넥스트|next|다음거|다음것|다음으로|딴노래|딴곡|다음꺼)/;
+    const SONG_ANY_RE = /(노래(해|해줘|불러|불러줘|들려|들려줘|틀어|틀어줘|켜|켜줘|좀|한곡|하나|시작|주라|줘)|음악(틀어|들려|켜|해|좀|시작|재생)|(틀어|들려|불러)(줘|봐|줄래)|재생|플레이|mp3|엠피쓰리|뮤직|music|노래한곡|노래좀|노래하나)/;
+    const SONG_STOP_RE = /(그만(?!큼)|멈춰|멈춤|정지|스톱|중지|꺼줘|꺼라|꺼버려|꺼요|꺼$|쉿|stop|off)/;
+    // "뉴스 들려줘"·"날씨 알려줘"처럼 노래가 아닌 다른 것을 청하는 말은 노래 요청으로 보지 않는다
+    const SONG_OTHER_TOPIC_RE = /(뉴스|소식|날씨|일정|정보|이야기|이야길|동화|글씨|글자|사진|기사|시세|주가|환율|검색|설명|번역|계산|알람|타이머|전화|문자|메시지|시간|숙제|문제|퀴즈)/;
+    const SONG_WORD_RE = /(노래|음악|뮤직|mp3|엠피쓰리|song|music|멜로디|연주곡|피아노곡|플레이)/;
+
+    function isSongStop(flat) {
+        if (songPlaying) return SONG_STOP_RE.test(flat);   // 재생 중에는 "그만"·"멈춰"·"꺼"만으로도 멈춘다
+        // 재생 중이 아니어도 "노래 멈춰", "노래 꺼"처럼 확실한 말은 노래 정지로 본다
+        return /(노래|음악|곡|mp3)(그만|멈춰|정지|스톱|중지|꺼)|(그만|멈춰|정지|스톱|중지|꺼)(노래|음악|곡|mp3)/.test(flat);
+    }
+
+    // 노래 재생 말 명령인지 판단한다. 노래 요청이면 { stop:true } 또는 { q: 곡/질의 }, 아니면 null
+    function songRequestFromText(text) {
+        const flat = stripVocative(flatKo(text));
+        if (!flat) return null;
+        if (isSongStop(flat)) return { stop: true };
+        if (SONG_NEXT_RE.test(flat)) return { q: '다음' };
+        if (SONG_OTHER_TOPIC_RE.test(flat) && !SONG_WORD_RE.test(flat)) return null;
+        const km = songKeywordMatch(flat);
+        const hasVerb = SONG_PLAY_VERB_RE.test(flat);
+        const genericAsk = SONG_ANY_RE.test(flat);
+        if (km && (hasVerb || genericAsk || isBareAfter(flat, km.kw))) return { q: km.song };
+        const genre = /(클래식|클래시컬|classic)/.test(flat) ? '클래식'
+                    : /(연주곡|피아노곡|피아노연주|현악|오케스트라|instrumental)/.test(flat) ? '연주곡' : null;
+        if (genre && (hasVerb || genericAsk || isBareAfter(flat, genre))) return { q: genre };
+        if (genericAsk) return { q: '' };
+        return null;
     }
 
     function handleSongVoiceCommand(text) {
-        const flat = String(text || '').replace(/\s+/g, '');
-        if (!flat || !SONG_INTENT_RE.test(flat)) return false;
-        playSong();
+        const req = songRequestFromText(text);
+        if (!req) return false;
+        if (req.stop) { stopSong(); return true; }
+        playSong(req.q);
         return true;
     }
 
@@ -1998,7 +2219,12 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             speak(lipstickColor ? ('네, 립스틱 ' + LIP_COLORS[lipstickColor].name + ' 발랐어요.') : '네, 립스틱을 지웠어요.');
             return;
         }
-        if (SONG_INTENT_RE.test(promptText)) { playSong(); return; }
+        const vvc = handleVoiceSwitchCommand(promptText);
+        if (vvc) {
+            speak('네, 목소리를 ' + voiceDisplay(liveVoice()) + '로 바꿨어요.' + (liveOn ? '' : ' 라이브 대화를 켜고 "살피"라고 부르면 이 목소리로 대답해요.'));
+            return;
+        }
+        if (handleSongVoiceCommand(promptText)) return;
         const wantsNews = /뉴스|속보|오늘.*(소식|날씨)/.test(promptText);
         if (wantsNews && brain === 'groq') { speak('뉴스는 제미나이나 클로드 버튼으로 물어봐 주세요.'); return; }
         triggerMood('thinking', '생각하는 중...');
@@ -2814,7 +3040,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         '표정을 지어 보라거나 웃어라·화내라·슬퍼하라·만세 하라·눈 가려라·창피해하라·땀 흘려라·졸린 표정·피곤한 표정·환희에 찬 표정처럼 말하면 반드시 set_expression 도구로 얼굴 표정을 바꾸고, 바뀐 표정을 말로 한 줄 설명하세요. 표정은 happy·laugh·love·wink·shy·sweat·cheer·cover·afraid·confused·dizzy·proud·sleepy·tired·doctor·exercise·eating·detective·cry·curious·surprised·angry·sleep·thinking·listening·normal 26가지가 있으니 대화 분위기에 맞으면 자주 바꿔 주세요. 도구 호출은 말하기 전에 바로 하고, 호출한다고 말로 알리지 마세요. ' +
         '얼굴색을 다양하게 보여 달라 하면 play_colors 도구를 부르세요. 그만하라 하면 stop_colors 도구로 멈추세요. ' +
         '립스틱을 발라 달라 하면 set_lipstick 도구로 어울리는 색(빨강·분홍·코랄·자주)을 바르고, 지워 달라 하면 none으로 지우세요. ' +
-        '장보기 모드로 따라다닐 때 주인을 놓치면 "제가 여기 있을게요"처럼 짧게 안내하세요.';
+        '장보기 모드로 따라다닐 때 주인을 놓치면 "제가 여기 있을게요"처럼 짧게 안내하세요. ' +
+        '노래·음악·mp3·클래식·캄파넬라·자장가·연주곡·다음 곡·노래 멈춰 등 노래를 듣고 싶다는 말이 나오면 절대 직접 입으로 노래(예: 둥글게 둥글게 같은 동요)를 부르지 말고 반드시 play_song 도구를 부르세요. 곡은 살피 테마송, 살피 자장가, 신나는 댄스 팝, 따뜻한 어쿠스틱 기타, 라 캄파넬라풍 클래식 피아노, 쇼팽풍 녹턴, 비발디풍 봄 현악, 베토벤풍 월광 피아노, 드뷔시풍 달빛 피아노, 모차르트풍 클래식 왈츠 10곡이 있습니다. 곡 이름이나 분위기를 말하면 query에 그 말(예: 캄파넬라, 클래식, 자장가, 왈츠, 달빛, 봄, 기타, 신나는, 살피)을 넣고, 그냥 노래를 들려 달라고 하면 query를 비우세요. 다음 곡은 action을 next, 멈춰 달라고 하면 action을 stop으로 부르세요. 도구를 부른 뒤에는 "살피가 노래해 드릴게요" 같은 짧은 한 줄만 하거나 조용히 음악만 들려주세요. ' +
+        '사용자가 "목소리 바꿔 줘", "다른 목소리", "목소리 변경", "목소리 놀이", "밝은 목소리", "부드러운 목소리", "차분한 목소리", "어린 목소리", "귀여운 목소리", "또렷한 목소리", "아나운서 목소리"처럼 목소리를 바꿔 달라고 하면 반드시 set_voice 도구를 부르세요. 목소리는 부드러움 Autonoe(기본), 밝음 Aoede, 어림 Leda, 또렷함 Kore 네 가지입니다. 목소리가 아닌 다른 낱말(자장가 노래, 신나는 노래, 클래식 음악처럼 곡을 틀어 달라는 말)에는 set_voice를 부르지 마세요.';
 
     // ===== 라이브 도구: 날씨(Open-Meteo, API 키 없음) =====
     const LIVE_WEATHER_TOOL = {
@@ -2880,6 +3108,29 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 color: { type: 'STRING', enum: ['red', 'pink', 'coral', 'plum', 'none'], description: 'red=빨강, pink=분홍, coral=코랄, plum=자주, none=지우기(기본 입술)' }
             },
             required: ['color']
+        }
+    };
+    // ===== 라이브 도구: 노래 재생·목소리 바끜기 =====
+    const LIVE_PLAY_SONG_TOOL = {
+        name: 'play_song',
+        description: '살피가 준비한 노래 MP3를 재생합니다. 노래·음악·mp3·클래식·캄파넬라·자장가·연주곡·다음 곡·노래 멈춰 같은 요청이 오면 직접 입으로 부르지 말고 이 도구를 부르세요. 곡은 살피 테마송, 살피 자장가, 신나는 댄스 팝, 따뜻한 어쿠스틱 기타, 라 캄파넬라풍 클래식 피아노, 쇼팽풍 녹턴, 비발디풍 봄 현악, 베토벤풍 월광 피아노, 드뷔시풍 달빛 피아노, 모차르트풍 클래식 왈츠 10곡이 있습니다.',
+        parameters: {
+            type: 'OBJECT',
+            properties: {
+                query: { type: 'STRING', description: '원하는 곡 이름이나 분위기(선택). 예: 캄파넬라, 클래식, 자장가, 왈츠, 달빛, 봄, 기타, 신나는, 살피, 테마. 비우면 순서대로 다음 곡' },
+                action: { type: 'STRING', enum: ['play', 'next', 'stop'], description: 'play=틀기(기본), next=다음 곡, stop=그만두기' }
+            }
+        }
+    };
+    const LIVE_SET_VOICE_TOOL = {
+        name: 'set_voice',
+        description: '살피의 목소리를 바꿉니다. 사용자가 목소리를 바꿔 달라거나 다른 목소리, 밝은·부드러운·차분한·어린·귀여운·또렷한 목소리를 말할 때 부르세요. 목소리는 Autonoe(부드러움·기본), Aoede(밝음), Leda(어림), Kore(또렷함) 4가지입니다.',
+        parameters: {
+            type: 'OBJECT',
+            properties: {
+                voice: { type: 'STRING', enum: ['Autonoe', 'Aoede', 'Leda', 'Kore', 'next'], description: '바꿀 목소리. next=다음 목소리로 순환' },
+                mood: { type: 'STRING', description: '원하는 분위기 낱말(선택). 예: 부드러운, 밝은, 어린, 또렷한, 자장가, 신나는, 클래식, 아나운서' }
+            }
         }
     };
     const HWACHEON_PLACE = { name: '화천', lat: 38.1061, lon: 127.7082 };
@@ -3238,6 +3489,38 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         return (s.length >= 2 && s.length <= 40) ? s : '';
     }
 
+    // play_song 도구 처리: 말 명령(handleSongVoiceCommand)으로 방금 시작한 재생을 두 번 처리하지 않는다
+    function handlePlaySongTool(args) {
+        const action = String((args && args.action) || 'play').toLowerCase();
+        if (action === 'stop') { stopSong(); return { ok: true, action: 'stop', stopped: true }; }
+        if (turnSongFired || (songPlaying && Date.now() - songStartedAt < 6000)) {
+            return { ok: true, action: action, playing: songPlaying, title: currentSong ? currentSong.title : '', already: true };
+        }
+        const s = (action === 'next') ? playSong('다음') : playSong((args && typeof args.query === 'string') ? args.query : '');
+        if (!s) return { ok: false, action: action, playing: false, result: '노래를 틀지 못했어요.' };
+        return { ok: true, action: action, playing: true, title: s.title, voice: s.voice };
+    }
+
+    // set_voice 도구 처리: 4종 중 하나 또는 next. 방금 말 명령으로 바꿨으면 또 재연결하지 않는다
+    function handleSetVoiceTool(args) {
+        const cur = liveVoice();
+        let target = null;
+        const vArg = (args && typeof args.voice === 'string') ? args.voice.trim() : '';
+        if (vArg) {
+            const canon = LIVE_VOICES.find(x => x.toLowerCase() === vArg.toLowerCase());
+            if (canon) target = canon;
+            else if (/^(next|다음|바꿔)$/i.test(vArg)) target = 'next';
+            else target = voiceFromText('목소리 ' + vArg);
+        }
+        if (!target && args && typeof args.mood === 'string' && args.mood) target = voiceFromText('목소리 ' + args.mood);
+        if (!target) target = 'next';
+        if (target === 'next') target = nextVoiceAfter(cur);
+        if (target === cur) return { ok: true, changed: false, voice: cur, label: LIVE_VOICE_LABEL[cur] || '' };
+        if (voiceSwitchRecently()) return { ok: true, changed: false, voice: cur, label: LIVE_VOICE_LABEL[cur] || '', note: '방금 바꿔서 그대로 둡니다' };
+        setVoice(target);
+        return { ok: true, changed: true, voice: target, label: LIVE_VOICE_LABEL[target] || '' };
+    }
+
     async function handleLiveToolCall(tc) {
         const calls = (tc && Array.isArray(tc.functionCalls)) ? tc.functionCalls : [];
         if (!calls.length) return;
@@ -3280,6 +3563,12 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                     if (c === 'none' || c === 'basic' || c === 'off' || !LIP_COLORS[c]) { setLipstick('', { sticky: false }); resp = { ok: true, color: 'none' }; }
                     else { setLipstick(c, { sticky: true }); resp = { ok: true, color: c }; }
                 } catch (e) { resp = { ok: false, result: '립스틱을 바르지 못했어요.' }; }
+            } else if (fc.name === 'play_song') {
+                try { resp = handlePlaySongTool(fc.args || {}); }
+                catch (e) { resp = { ok: false, result: '노래를 틀지 못했어요.' }; }
+            } else if (fc.name === 'set_voice') {
+                try { resp = handleSetVoiceTool(fc.args || {}); }
+                catch (e) { resp = { ok: false, result: '목소리를 바꾸지 못했어요.' }; }
             } else {
                 resp = { ok: false, result: '사용할 수 없는 도구예요.' };
             }
@@ -3292,7 +3581,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function liveToolsSetup() {
-        const tools = [{ functionDeclarations: [LIVE_WEATHER_TOOL, LIVE_NEWS_TOOL, LIVE_EXPRESSION_TOOL, LIVE_COLOR_TOOL, LIVE_STOP_COLOR_TOOL, LIVE_LIPSTICK_TOOL] }];
+        const tools = [{ functionDeclarations: [LIVE_WEATHER_TOOL, LIVE_NEWS_TOOL, LIVE_EXPRESSION_TOOL, LIVE_COLOR_TOOL, LIVE_STOP_COLOR_TOOL, LIVE_LIPSTICK_TOOL, LIVE_PLAY_SONG_TOOL, LIVE_SET_VOICE_TOOL] }];
         if (!liveNoSearch) tools.unshift({ googleSearch: {} });   // 라이브 자체 구글 검색 그라운딩
         return tools;
     }
@@ -3314,6 +3603,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let liveText = '';
     let turnText = '';
     let turnSongFired = false;   // 이번 턴에 '노래해'를 이미 처리했는지
+    let turnVoiceFired = false;  // 이번 턴에 '목소리 바꿔'를 이미 처리했는지
     let wakeRec = null;
     let wakeTimer = null;
     let liveWatchTimer = null;
@@ -4187,6 +4477,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             handleFollowVoiceCommand(turnInText);
             handleColorVoiceCommand(turnInText);
             handleLipstickVoiceCommand(turnInText);
+            if (!turnVoiceFired && handleVoiceSwitchCommand(turnInText)) turnVoiceFired = true;
             if (!turnSongFired && handleSongVoiceCommand(turnInText)) turnSongFired = true;
             const flatIn = turnInText.replace(/\s+/g, '');
             const nowIn = Date.now();
@@ -4223,6 +4514,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             liveText = '';
             turnInText = '';
             turnSongFired = false;
+            turnVoiceFired = false;
             liveReadFlip = false;
             turnMoodByTool = false;
         }
@@ -4276,6 +4568,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         turnInText = '';
         turnText = '';
         turnSongFired = false;
+        turnVoiceFired = false;
         liveSources.forEach(s => { try { s.stop(); } catch (e) {} });
         liveSources = [];
         liveMouth(false);
@@ -4347,7 +4640,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         liveAwake = true;
         noteActivity();                       // "살피야"로 깨면 쉬던 얼굴을 바로 뜬다
         lastVoiceAt = Date.now();
-        liveText = ''; turnText = ''; turnSongFired = false;
+        liveText = ''; turnText = ''; turnSongFired = false; turnVoiceFired = false;
         liveMoodHold = false; turnMoodByTool = false;
         setLiveBtn();
         showStatus('라이브 연결 중... 목소리 ' + liveVoice());
@@ -4409,6 +4702,11 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         inp.value = '';
         if (el('speech-bubble')) el('speech-bubble').textContent = '나: ' + text;
         noteActivity();
+        if (handleVoiceSwitchCommand(text)) {          // "목소리 바꿔 줘" 같은 목소리 글자 명령
+            if (!liveOn) speak('네, 목소리를 ' + voiceDisplay(liveVoice()) + '로 바꿨어요.');
+            return;
+        }
+        if (handleSongVoiceCommand(text)) return;       // "mp3 노래해줘" 같은 노래 글자 명령
         if (typeof liveOn !== 'undefined' && liveOn) {
             if (sendLiveText(text)) return;
             pendingTypedText = text;
