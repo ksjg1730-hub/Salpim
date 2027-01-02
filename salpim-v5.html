@@ -296,6 +296,47 @@
         .type-send { padding: 10px 16px; background: #0284c7; color: #fff; }
         .ctrl-btn.talk-btn { background: #1d4ed8; color: #dbeafe; }
         .ctrl-btn.talk-btn.active { background: #0284c7; box-shadow: 0 0 0 2px #38bdf8 inset; }
+        /* 얼굴 기억 · 방문자 명부 */
+        #visitor-panel {
+            position: absolute; right: 8px; top: 10px; z-index: 9;
+            width: min(230px, 46vw); max-height: 42vh;
+            display: none; flex-direction: column; gap: 6px;
+            padding: 8px 10px; border-radius: 12px;
+            background: rgba(15, 23, 42, 0.93);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            color: #e2e8f0; font-size: 11px; line-height: 1.35;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+        }
+        #visitor-panel.open { display: flex; }
+        .visitor-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 700; }
+        .visitor-head small { font-weight: 600; color: #7dd3fc; font-size: 10px; }
+        #visitor-list { overflow-y: auto; display: flex; flex-direction: column; gap: 5px; min-height: 18px; }
+        .visitor-empty { color: #94a3b8; font-size: 11px; padding: 4px 0; }
+        .visitor-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; padding: 5px 6px; border-radius: 8px; background: rgba(30, 41, 59, 0.75); }
+        .visitor-main { min-width: 0; }
+        .visitor-name { font-weight: 700; color: #f8fafc; font-size: 12px; }
+        .visitor-meta { display: block; color: #94a3b8; font-size: 10px; }
+        .visitor-note { color: #fcd34d; font-size: 10px; overflow-wrap: anywhere; }
+        .visitor-del { flex: none; width: 20px; height: 20px; border-radius: 6px; border: none; background: rgba(127, 29, 29, 0.75); color: #fee2e2; font-size: 10px; cursor: pointer; }
+        .visitor-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+        .visitor-privacy { color: #94a3b8; font-size: 9px; line-height: 1.3; }
+        .visitor-clear { flex: none; padding: 4px 7px; font-size: 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.12); background: #3b2323; color: #fecaca; cursor: pointer; }
+        #visitor-prompt {
+            position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%);
+            z-index: 8; display: none; align-items: center; justify-content: center;
+            flex-wrap: wrap; gap: 6px; max-width: 94%;
+            padding: 8px 10px; border-radius: 12px;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid rgba(251, 191, 36, 0.6);
+            color: #f8fafc; font-size: 12px;
+        }
+        #visitor-prompt.open { display: flex; }
+        #visitor-prompt-msg { font-weight: 600; }
+        #visitor-name-input {
+            width: 96px; padding: 6px 8px; font-size: 12px; border-radius: 8px;
+            border: 1px solid #334155; background: #0f172a; color: #f8fafc; outline: none;
+        }
+        #visitor-name-input:focus { border-color: #fbbf24; }
         /* 주소창을 뺀 실제 화면 높이 */
         body { height: 100dvh; }
         #face-container { min-height: 0; min-width: 0; }
@@ -362,6 +403,8 @@
             <button class="top-btn" onclick="saveApiKey()">키 저장</button>
             <button class="top-btn" id="cam-btn" onclick="toggleCamera()">카메라 켜기</button>
             <button class="top-btn" id="cam-switch-btn" onclick="switchCamera()" title="누르면 앞/뒤 카메라를 바꿉니다">지금 앞카메라</button>
+            <button class="top-btn" id="face-mem-btn" onclick="toggleFaceMemory()" title="켜면 카메라에 보인 얼굴을 기억해 이름을 불러 줘요">얼굴 기억</button>
+            <button class="top-btn" id="visitor-btn" onclick="toggleVisitorPanel()" title="기억한 방문자 명부">방문자</button>
             <button class="top-btn" id="glasses-round-btn" onclick="toggleGlasses('round')" title="둥근 안경">안경</button>
             <button class="top-btn" id="glasses-sun-btn" onclick="toggleGlasses('sun')" title="선글라스">선글라스</button>
             <button class="top-btn" id="ble-btn" onclick="toggleBle()">BLE 연결</button>
@@ -587,6 +630,20 @@
             <span id="text-result-text"></span>
             <button class="top-btn" id="text-result-speak-btn" onclick="speakTextResult()">읽어 주기</button>
             <button class="top-btn" id="text-result-close-btn" onclick="hideTextResult()">닫기</button>
+        </div>
+        <div id="visitor-panel">
+            <div class="visitor-head"><span>방문자 명부 <small id="visitor-count"></small></span><button class="visitor-del" onclick="toggleVisitorPanel()" title="닫기">✕</button></div>
+            <div id="visitor-list"></div>
+            <div class="visitor-foot">
+                <span class="visitor-privacy">사진은 저장·전송하지 않고, 얼굴 지문 숫자와 이름·메모만 이 기기에 남아요.</span>
+                <button class="visitor-clear" onclick="clearVisitors()">전부 지우기</button>
+            </div>
+        </div>
+        <div id="visitor-prompt">
+            <span id="visitor-prompt-msg">처음 뵙는 분이에요. 성함이 어떻게 되세요?</span>
+            <input id="visitor-name-input" type="text" placeholder="성함" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();visitorPromptPrimary();}" />
+            <button class="top-btn" id="visitor-save-btn" onclick="visitorPromptPrimary()">저장</button>
+            <button class="top-btn" id="visitor-skip-btn" onclick="visitorPromptSecondary()">건너뛰기</button>
         </div>
     </div>
 
@@ -1571,6 +1628,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
 
         if (camActive) {
             if (followOn) stopFollow('');
+            stopFaceLoop();
+            if (visitorPromptMode) hideVisitorPrompt();
             camActive = false;
             clearInterval(camLoopTimer);
             clearInterval(qrTimer); qrTimer = null;
@@ -1605,6 +1664,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             clearInterval(qrTimer);
             qrTimer = setInterval(qrScanTick, 700);
             qrScanTick();
+            if (faceMemoryOn) { ensureFaceEngine(); startFaceLoop(); }
 
             const canvas = el('cam-canvas');
             const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -2225,6 +2285,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             return;
         }
         if (handleSongVoiceCommand(promptText)) return;
+        const memV = handleVisitorVoiceCommand(promptText);
+        if (memV) { speak(memV.name + '님, 기억할게요.'); return; }
         const wantsNews = /뉴스|속보|오늘.*(소식|날씨)/.test(promptText);
         if (wantsNews && brain === 'groq') { speak('뉴스는 제미나이나 클로드 버튼으로 물어봐 주세요.'); return; }
         triggerMood('thinking', '생각하는 중...');
@@ -3042,7 +3104,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         '립스틱을 발라 달라 하면 set_lipstick 도구로 어울리는 색(빨강·분홍·코랄·자주)을 바르고, 지워 달라 하면 none으로 지우세요. ' +
         '장보기 모드로 따라다닐 때 주인을 놓치면 "제가 여기 있을게요"처럼 짧게 안내하세요. ' +
         '노래·음악·mp3·클래식·캄파넬라·자장가·연주곡·다음 곡·노래 멈춰 등 노래를 듣고 싶다는 말이 나오면 절대 직접 입으로 노래(예: 둥글게 둥글게 같은 동요)를 부르지 말고 반드시 play_song 도구를 부르세요. 곡은 살피 테마송, 살피 자장가, 신나는 댄스 팝, 따뜻한 어쿠스틱 기타, 라 캄파넬라풍 클래식 피아노, 쇼팽풍 녹턴, 비발디풍 봄 현악, 베토벤풍 월광 피아노, 드뷔시풍 달빛 피아노, 모차르트풍 클래식 왈츠 10곡이 있습니다. 곡 이름이나 분위기를 말하면 query에 그 말(예: 캄파넬라, 클래식, 자장가, 왈츠, 달빛, 봄, 기타, 신나는, 살피)을 넣고, 그냥 노래를 들려 달라고 하면 query를 비우세요. 다음 곡은 action을 next, 멈춰 달라고 하면 action을 stop으로 부르세요. 도구를 부른 뒤에는 "살피가 노래해 드릴게요" 같은 짧은 한 줄만 하거나 조용히 음악만 들려주세요. ' +
-        '사용자가 "목소리 바꿔 줘", "다른 목소리", "목소리 변경", "목소리 놀이", "밝은 목소리", "부드러운 목소리", "차분한 목소리", "어린 목소리", "귀여운 목소리", "또렷한 목소리", "아나운서 목소리"처럼 목소리를 바꿔 달라고 하면 반드시 set_voice 도구를 부르세요. 목소리는 부드러움 Autonoe(기본), 밝음 Aoede, 어림 Leda, 또렷함 Kore 네 가지입니다. 목소리가 아닌 다른 낱말(자장가 노래, 신나는 노래, 클래식 음악처럼 곡을 틀어 달라는 말)에는 set_voice를 부르지 마세요.';
+        '사용자가 "목소리 바꿔 줘", "다른 목소리", "목소리 변경", "목소리 놀이", "밝은 목소리", "부드러운 목소리", "차분한 목소리", "어린 목소리", "귀여운 목소리", "또렷한 목소리", "아나운서 목소리"처럼 목소리를 바꿔 달라고 하면 반드시 set_voice 도구를 부르세요. 목소리는 부드러움 Autonoe(기본), 밝음 Aoede, 어림 Leda, 또렷함 Kore 네 가지입니다. 목소리가 아닌 다른 낱말(자장가 노래, 신나는 노래, 클래식 음악처럼 곡을 틀어 달라는 말)에는 set_voice를 부르지 마세요. ' +
+        '카메라에 사람이 보이고 [얼굴 인식] 안내가 오면 그 내용을 기억해 대하세요. 아는 사람이면 이름을 불러 반갑게 인사하고, 방문 횟수·마지막 방문·메모를 자연스럽게 활용하세요. 처음 보는 사람에게는 성함이 어떻게 되시는지 여쭤보고, 대답으로 이름을 들으면 반드시 remember_visitor 도구로 그 이름을 기억하세요. "이분 이름은 ○○님이야", "○○님 기억해"처럼 말해도 remember_visitor를 부르세요. 얼굴이 누구인지 확실하지 않으면 아는 척하지 말고 이름을 물어보세요.';
 
     // ===== 라이브 도구: 날씨(Open-Meteo, API 키 없음) =====
     const LIVE_WEATHER_TOOL = {
@@ -3131,6 +3194,18 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 voice: { type: 'STRING', enum: ['Autonoe', 'Aoede', 'Leda', 'Kore', 'next'], description: '바꿀 목소리. next=다음 목소리로 순환' },
                 mood: { type: 'STRING', description: '원하는 분위기 낱말(선택). 예: 부드러운, 밝은, 어린, 또렷한, 자장가, 신나는, 클래식, 아나운서' }
             }
+        }
+    };
+    const LIVE_REMEMBER_VISITOR_TOOL = {
+        name: 'remember_visitor',
+        description: '카메라에 보이는 사람의 이름을 기억합니다. 처음 보는 사람에게 이름을 들었거나 "이분 이름은 ○○님이야", "○○님 기억해"처럼 말하면 부르세요. 이름만 넣으면 지금 카메라에 보이는 얼굴 지문과 함께 기기에 저장됩니다.',
+        parameters: {
+            type: 'OBJECT',
+            properties: {
+                name: { type: 'STRING', description: '기억할 사람의 이름. 예: 김선정, 철수' },
+                note: { type: 'STRING', description: '한 줄 메모(선택). 예: 딸, 안경 쓴 친구' }
+            },
+            required: ['name']
         }
     };
     const HWACHEON_PLACE = { name: '화천', lat: 38.1061, lon: 127.7082 };
@@ -3569,6 +3644,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             } else if (fc.name === 'set_voice') {
                 try { resp = handleSetVoiceTool(fc.args || {}); }
                 catch (e) { resp = { ok: false, result: '목소리를 바꾸지 못했어요.' }; }
+            } else if (fc.name === 'remember_visitor') {
+                try { resp = handleRememberVisitorTool(fc.args || {}); }
+                catch (e) { resp = { ok: false, result: '이름을 기억하지 못했어요.' }; }
             } else {
                 resp = { ok: false, result: '사용할 수 없는 도구예요.' };
             }
@@ -3581,7 +3659,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function liveToolsSetup() {
-        const tools = [{ functionDeclarations: [LIVE_WEATHER_TOOL, LIVE_NEWS_TOOL, LIVE_EXPRESSION_TOOL, LIVE_COLOR_TOOL, LIVE_STOP_COLOR_TOOL, LIVE_LIPSTICK_TOOL, LIVE_PLAY_SONG_TOOL, LIVE_SET_VOICE_TOOL] }];
+        const tools = [{ functionDeclarations: [LIVE_WEATHER_TOOL, LIVE_NEWS_TOOL, LIVE_EXPRESSION_TOOL, LIVE_COLOR_TOOL, LIVE_STOP_COLOR_TOOL, LIVE_LIPSTICK_TOOL, LIVE_PLAY_SONG_TOOL, LIVE_SET_VOICE_TOOL, LIVE_REMEMBER_VISITOR_TOOL] }];
         if (!liveNoSearch) tools.unshift({ googleSearch: {} });   // 라이브 자체 구글 검색 그라운딩
         return tools;
     }
@@ -3604,6 +3682,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let turnText = '';
     let turnSongFired = false;   // 이번 턴에 '노래해'를 이미 처리했는지
     let turnVoiceFired = false;  // 이번 턴에 '목소리 바꿔'를 이미 처리했는지
+    let turnVisitorFired = false; // 이번 턴에 '이름은 ○○님이야'를 이미 처리했는지
     let wakeRec = null;
     let wakeTimer = null;
     let liveWatchTimer = null;
@@ -4421,6 +4500,593 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         return false;
     }
 
+    // ===== 얼굴 기억 · 방문자 명부 (기기 안에서만: 사진은 저장·전송하지 않고 얼굴 지문 숫자만 비교) =====
+    const FACE_MEM_KEY = 'salpimFaceMemory';        // '1'이면 얼굴 기억 켜짐
+    const VISITORS_KEY = 'salpimVisitors';          // 방문자 명부 (localStorage)
+    const FACE_MODEL_URI = 'models';                // 저장소 안의 모델 폴더 (GitHub Pages가 직접 내려줌)
+    const FACE_LIB_URL = 'models/face-api.min.js';
+    const FACE_SCAN_MS = 2500;                      // 얼굴 확인 간격 (2.5초에 한 번)
+    const FACE_MATCH_DIST = 0.5;                    // 128차원 지문 거리(유클리드)가 이 이하면 같은 사람으로 인정
+    const FACE_MATCH_MAYBE = 0.6;                   // 이 거리까지는 "혹시 ○○님 맞으세요?" 하고 물어본다
+    const FACE_CONFIRM_SCANS = 2;                   // 같은 결과가 두 번 이어져야 반응 (순간 오인식 방지)
+    const FACE_GREET_GAP_MS = 25000;                // 같은 사람에게 잇달아 인사하지 않는 간격
+    const FACE_VISIT_GAP_MS = 600000;               // 10분 넘게 안 보였다가 다시 보이면 새 방문으로 센다
+    const FACE_ABSENT_MS = 8000;                    // 이 시간 얼굴이 안 보이면 나간 사람으로 본다
+    const FACE_PENDING_MS = 90000;                  // 처음 본 얼굴 지문을 들고 이름을 기다리는 시간
+    const FACE_SEEN_RECENT_MS = 15000;              // 이 시간 안에 본 얼굴만 "지금 보이는 얼굴"로 본다
+    const FACE_DETECT_INPUT = 224;                  // TinyFaceDetector 입력 크기 (작을수록 빠름)
+
+    let faceMemoryOn = false;
+    let faceEngineLoading = null;
+    let faceEngineLoaded = false;
+    let faceEngineFailedAt = 0;                     // 모델 로딩 실패 뒤 재시도 간격을 둔다
+    let faceLoopTimer = null;
+    let faceBusy = false;
+    let lastFaceSeenAt = 0;
+    let lastFaceDesc = null;                        // 가장 최근에 뽑은 얼굴 지문
+    let lastFaceDescAt = 0;
+    let currentFaceId = null;                       // 지금 카메라 앞에 있는 사람 ('v:'+id | 'm:'+id | 'new')
+    let faceCandidate = null;                       // {key, count} 같은 결과가 몇 번 이어졌는지
+    let pendingFace = null;                         // {descriptor, at} 처음 본 사람 지문 (이름 입력 대기)
+    let lastGreetAt = {};                           // 사람별 마지막 인사 시각
+    let facePanelOpen = false;
+    let visitorPromptMode = '';                     // '' | 'new' | 'confirm'
+    let visitorPromptCandidateId = '';
+    let visitors = loadVisitors();
+
+    function loadVisitors() {
+        try {
+            const a = JSON.parse(localStorage.getItem(VISITORS_KEY) || '[]');
+            if (!Array.isArray(a)) return [];
+            return a.filter(x => x && typeof x.id === 'string' && typeof x.name === 'string' && Array.isArray(x.descriptor) && x.descriptor.length === 128)
+                .map(x => ({
+                    id: x.id, name: x.name,
+                    descriptor: x.descriptor.map(v => Number(v) || 0),
+                    firstSeen: Number(x.firstSeen) || 0,
+                    lastSeen: Number(x.lastSeen) || 0,
+                    visits: Math.max(1, Number(x.visits) || 1),
+                    note: typeof x.note === 'string' ? x.note.slice(0, 120) : ''
+                }));
+        } catch (e) { return []; }
+    }
+
+    function saveVisitors() {
+        try { localStorage.setItem(VISITORS_KEY, JSON.stringify(visitors)); return true; } catch (e) { return false; }
+    }
+
+    function roundDescriptor(d) {
+        if (!d || d.length !== 128) return null;
+        const out = new Array(128);
+        for (let i = 0; i < 128; i++) out[i] = Math.round((Number(d[i]) || 0) * 10000) / 10000;
+        return out;
+    }
+
+    function averageDescriptor(a, b, alpha) {
+        if (!a || a.length !== 128) return roundDescriptor(b);
+        if (!b || b.length !== 128) return a.slice();
+        const w = Math.max(0, Math.min(1, Number(alpha) || 0));
+        const out = new Array(128);
+        for (let i = 0; i < 128; i++) out[i] = Math.round((a[i] * (1 - w) + b[i] * w) * 10000) / 10000;
+        return out;
+    }
+
+    function faceDistance(a, b) {
+        if (!a || !b || a.length !== b.length) return Infinity;
+        let s = 0;
+        for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; }
+        return Math.sqrt(s);
+    }
+
+    function findBestVisitor(desc) {
+        let best = null, bestDist = Infinity;
+        for (let i = 0; i < visitors.length; i++) {
+            const d = faceDistance(desc, visitors[i].descriptor);
+            if (d < bestDist) { bestDist = d; best = visitors[i]; }
+        }
+        return { visitor: best, dist: bestDist };
+    }
+
+    function faceMatchOf(desc) {
+        const best = findBestVisitor(desc);
+        if (!best.visitor) return { level: 'new', visitor: null, dist: Infinity };
+        if (best.dist <= FACE_MATCH_DIST) return { level: 'certain', visitor: best.visitor, dist: best.dist };
+        if (best.dist <= FACE_MATCH_MAYBE) return { level: 'maybe', visitor: best.visitor, dist: best.dist };
+        return { level: 'new', visitor: null, dist: best.dist };
+    }
+
+    function cleanVisitorName(raw) {
+        let s = String(raw == null ? '' : raw).trim();
+        s = s.replace(/^(저는|저\s*이름은|제\s*이름은|내\s*이름은|이름은|이름이|이분은|이 사람은)\s*/, '');
+        s = s.replace(/\s+/g, '');
+        s = s.replace(/(이라고해요|이라고해|이라구요|이라구|이에요|예요|입니다|이야|이란다|라고해|라고요)$/, '');
+        s = s.replace(/[님씨]$/, '');
+        s = s.replace(/[.,!?~"'“”‘’]/g, '');
+        if (!s || s.length > 20) return '';
+        if (/^(몰라|모르|누구|뭐|아니|싫어|그만|잘모르|기억)/.test(s)) return '';
+        return s;
+    }
+
+    function newVisitorId() {
+        return 'v' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36);
+    }
+
+    function addVisitor(name, descriptor, opts) {
+        opts = opts || {};
+        const clean = cleanVisitorName(name);
+        if (!clean) return null;
+        const desc = roundDescriptor(descriptor);
+        if (!desc) return null;
+        const now = Date.now();
+        const note = (opts.note !== undefined && opts.note !== null) ? String(opts.note).trim().slice(0, 120) : null;
+        let v = visitors.find(x => x.name === clean);
+        if (v) {
+            // 같은 이름이 이미 있으면 새 얼굴 표본을 반반 섞어 지문을 고쳐 준다
+            v.descriptor = averageDescriptor(v.descriptor, desc, 0.5);
+            if (note !== null) v.note = note;
+            v.lastSeen = now;
+            saveVisitors();
+            return v;
+        }
+        v = { id: newVisitorId(), name: clean, descriptor: desc, firstSeen: now, lastSeen: now, visits: 1, note: note || '' };
+        visitors.push(v);
+        saveVisitors();
+        return v;
+    }
+
+    function deleteVisitor(id) {
+        const i = visitors.findIndex(x => x.id === id);
+        if (i < 0) return false;
+        const v = visitors[i];
+        visitors.splice(i, 1);
+        saveVisitors();
+        if (currentFaceId === 'v:' + id) currentFaceId = null;
+        if (visitorPromptCandidateId === id) hideVisitorPrompt();
+        renderVisitorPanel();
+        showStatus(v.name + '님을 명부에서 지웠어요');
+        return true;
+    }
+
+    function clearVisitors() {
+        if (!visitors.length) { showStatus('지울 방문자가 없어요'); return false; }
+        if (typeof window.confirm === 'function' && !window.confirm('방문자 명부를 전부 지울까요? (' + visitors.length + '명)')) return false;
+        visitors = [];
+        saveVisitors();
+        currentFaceId = null; faceCandidate = null; pendingFace = null;
+        hideVisitorPrompt();
+        renderVisitorPanel();
+        showStatus('방문자 명부를 모두 지웠어요');
+        return true;
+    }
+
+    function faceTimeKo(ts) {
+        try {
+            if (!ts) return '';
+            const d = new Date(ts);
+            const p = (n) => (n < 10 ? '0' + n : '' + n);
+            return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + p(d.getHours()) + ':' + p(d.getMinutes());
+        } catch (e) { return ''; }
+    }
+
+    function escHtml(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function renderVisitorPanel() {
+        const cnt = el('visitor-count');
+        if (cnt) cnt.textContent = visitors.length ? visitors.length + '명' : '';
+        const list = el('visitor-list');
+        if (!list) return;
+        if (!visitors.length) {
+            list.innerHTML = '<div class="visitor-empty">아직 기억한 사람이 없어요.<br>얼굴을 보여 주면 이름을 물어볼게요.</div>';
+            return;
+        }
+        const sorted = visitors.slice().sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+        let html = '';
+        for (let i = 0; i < sorted.length; i++) {
+            const v = sorted[i];
+            html += '<div class="visitor-row">'
+                + '<div class="visitor-main"><span class="visitor-name">' + escHtml(v.name) + '</span>'
+                + '<span class="visitor-meta">' + v.visits + '번 · ' + escHtml(faceTimeKo(v.lastSeen) || '오늘') + '</span>'
+                + (v.note ? '<div class="visitor-note">' + escHtml(v.note) + '</div>' : '')
+                + '</div>'
+                + '<button class="visitor-del" onclick="deleteVisitor(\'' + v.id + '\')" title="지우기">✕</button>'
+                + '</div>';
+        }
+        list.innerHTML = html;
+    }
+
+    function toggleVisitorPanel() {
+        facePanelOpen = !facePanelOpen;
+        const p = el('visitor-panel');
+        if (p) p.classList.toggle('open', facePanelOpen);
+        const b = el('visitor-btn');
+        if (b) b.classList.toggle('active', facePanelOpen);
+        if (facePanelOpen) renderVisitorPanel();
+    }
+
+    function updateFaceMemoryUi() {
+        const b = el('face-mem-btn');
+        if (!b) return;
+        b.classList.toggle('active', faceMemoryOn);
+        b.title = faceMemoryOn ? '얼굴을 기억하고 있어요 (누르면 끔)' : '켜면 카메라에 보인 얼굴을 기억해 이름을 불러 줘요';
+    }
+
+    function showVisitorPrompt(mode, v) {
+        visitorPromptMode = mode;
+        if (v) visitorPromptCandidateId = v.id;
+        else if (mode === 'new') visitorPromptCandidateId = '';
+        const box = el('visitor-prompt');
+        const msg = el('visitor-prompt-msg');
+        const inp = el('visitor-name-input');
+        const pbtn = el('visitor-save-btn');
+        const sbtn = el('visitor-skip-btn');
+        if (!box) return;
+        if (mode === 'confirm') {
+            if (msg) msg.textContent = '혹시 ' + (v ? v.name : '') + '님 맞으세요?';
+            if (inp) inp.style.display = 'none';
+            if (pbtn) pbtn.textContent = '맞아요';
+            if (sbtn) sbtn.textContent = '아니에요';
+        } else {
+            if (msg) msg.textContent = '처음 뵙는 분이에요. 성함이 어떻게 되세요?';
+            if (inp) { inp.style.display = ''; inp.value = ''; }
+            if (pbtn) pbtn.textContent = '저장';
+            if (sbtn) sbtn.textContent = '건너뛰기';
+        }
+        box.classList.add('open');
+        if (mode !== 'confirm' && inp && inp.focus) { try { inp.focus(); } catch (e) {} }
+    }
+
+    function hideVisitorPrompt() {
+        visitorPromptMode = '';
+        visitorPromptCandidateId = '';
+        const box = el('visitor-prompt');
+        if (box) box.classList.remove('open');
+    }
+
+    function saveVisitorName(raw) {
+        const name = cleanVisitorName(raw);
+        if (!name) { showStatus('성함을 다시 들려주세요'); return null; }
+        const now = Date.now();
+        let desc = null;
+        if (pendingFace && now - pendingFace.at < FACE_PENDING_MS) desc = pendingFace.descriptor;
+        else if (lastFaceDesc && now - lastFaceDescAt < 20000) desc = lastFaceDesc;
+        if (!desc) { showStatus('얼굴이 보이지 않아요. 얼굴을 보여 주고 다시 해 주세요'); return null; }
+        const v = addVisitor(name, desc, {});
+        pendingFace = null;
+        hideVisitorPrompt();
+        if (v) {
+            currentFaceId = 'v:' + v.id;
+            faceCandidate = { key: currentFaceId, count: FACE_CONFIRM_SCANS };
+            lastGreetAt[v.id] = now;
+            showStatus(v.name + '님, 기억할게요!');
+            triggerMood('happy', v.name + '님, 반가워요!');
+            showStatus(v.name + '님, 기억할게요!');
+            renderVisitorPanel();
+            if (liveReady()) sendLiveTurnText('[얼굴 인식] 방금 이분 성함을 "' + v.name + '"님으로 기억했어요. "' + v.name + '님, 반가워요!"라고 반갑게 인사해 주세요.');
+        }
+        return v;
+    }
+
+    function confirmVisitorMatch() {
+        const v = visitors.find(x => x.id === visitorPromptCandidateId);
+        const desc = (lastFaceDesc && Date.now() - lastFaceDescAt < 20000) ? lastFaceDesc : null;
+        hideVisitorPrompt();
+        pendingFace = null;
+        if (!v) return null;
+        const now = Date.now();
+        currentFaceId = 'v:' + v.id;
+        faceCandidate = { key: currentFaceId, count: FACE_CONFIRM_SCANS };
+        if (desc) onKnownFace(v, desc, now, true);
+        return v;
+    }
+
+    function visitorPromptPrimary() {
+        if (visitorPromptMode === 'confirm') return confirmVisitorMatch();
+        const inp = el('visitor-name-input');
+        return saveVisitorName(inp ? inp.value : '');
+    }
+
+    function visitorPromptSecondary() {
+        if (visitorPromptMode === 'confirm') {
+            // 아니에요 → 새 사람으로 이름 받기 (지금 본 지문을 pendingFace로)
+            if (lastFaceDesc && Date.now() - lastFaceDescAt < 20000) pendingFace = { descriptor: lastFaceDesc.slice(), at: Date.now() };
+            showVisitorPrompt('new');
+            return null;
+        }
+        pendingFace = null;
+        hideVisitorPrompt();
+        showStatus('이름은 나중에 기억할게요');
+        return null;
+    }
+
+    // --- 라이브 세션에 얼굴 소식을 한 턴으로 보내기 (인사·이름 묻기) ---
+    function sendLiveTurnText(text) {
+        if (!liveReady()) return false;
+        try {
+            liveWs.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: text }] }], turnComplete: true } }));
+            lastVoiceAt = Date.now();
+            return true;
+        } catch (e) { return false; }
+    }
+
+    function faceLiveContext() {
+        const now = Date.now();
+        if (!(lastFaceSeenAt && now - lastFaceSeenAt <= FACE_PENDING_MS)) return '';
+        if (currentFaceId && currentFaceId.indexOf('v:') === 0) {
+            const v = visitors.find(x => x.id === currentFaceId.slice(2));
+            if (v) return '[얼굴 인식] 지금 카메라 앞에 ' + v.name + '님이 보여요. 지금까지 ' + v.visits + '번 방문했어요.' + (v.note ? ' 메모: ' + v.note + '.' : '');
+        } else if (pendingFace && now - pendingFace.at < FACE_PENDING_MS) {
+            return '[얼굴 인식] 지금 카메라에 처음 보는 분이 보여요. 이름을 아직 몰라요. 이름을 물어보고 remember_visitor 도구로 기억하세요.';
+        } else if (currentFaceId && currentFaceId.indexOf('m:') === 0) {
+            const v = visitors.find(x => x.id === currentFaceId.slice(2));
+            if (v) return '[얼굴 인식] 지금 카메라 앞의 분은 ' + v.name + '님과 비슷해 보여요. 아직 확인 중이에요.';
+        }
+        return '';
+    }
+
+    function onKnownFace(v, desc, now, force) {
+        const prevLast = v.lastSeen || 0;
+        const returning = !!prevLast && now - prevLast > FACE_VISIT_GAP_MS;
+        if (returning) v.visits = Math.max(1, v.visits || 0) + 1;
+        v.lastSeen = now;
+        if (desc && desc.length === 128) v.descriptor = averageDescriptor(v.descriptor, desc, 0.1);   // 빛·각도에 조금씩 적응
+        saveVisitors();
+        pendingFace = null;
+        if (visitorPromptMode) hideVisitorPrompt();
+        renderVisitorPanel();
+        if (force || returning || now - (lastGreetAt[v.id] || 0) > FACE_GREET_GAP_MS) {
+            lastGreetAt[v.id] = now;
+            greetVisitor(v, prevLast);
+        }
+    }
+
+    function onMaybeFace(v, now) {
+        if (now - (lastGreetAt['m:' + v.id] || 0) < FACE_GREET_GAP_MS) return;
+        lastGreetAt['m:' + v.id] = now;
+        showVisitorPrompt('confirm', v);
+        triggerMood('confused', '혹시 ' + v.name + '님 맞으세요?');
+        if (liveReady()) {
+            sendLiveTurnText('[얼굴 인식] 카메라 앞의 분이 ' + v.name + '님과 조금 비슷해 보여요. "' + v.name + '님 맞으세요?"라고 다정하게 한 번 확인해 주세요. 맞다고 하면 반갑게 인사하고, 아니라고 하면 성함을 여쭤본 뒤 remember_visitor 도구로 기억하세요.');
+        } else if (!liveOn && !songPlaying) {
+            speak('혹시 ' + v.name + '님 맞으세요?');
+        }
+    }
+
+    function onNewFace(desc, now) {
+        pendingFace = { descriptor: desc.slice(), at: now };
+        showVisitorPrompt('new');
+        triggerMood('curious', '처음 뵙는 분이에요. 성함이 어떻게 되세요?');
+        if (liveReady()) {
+            sendLiveTurnText('[얼굴 인식] 지금 카메라에 처음 보는 분이 보여요. 반갑게 인사하고 "성함이 어떻게 되세요?"라고 여쭤봐 주세요. 대답을 들으면 remember_visitor 도구로 이름을 기억하세요.');
+        } else if (!liveOn && !songPlaying) {
+            speak('처음 뵙는 분이에요. 성함이 어떻게 되세요?');
+        }
+    }
+
+    function greetVisitor(v, prevLast) {
+        const now = Date.now();
+        const prevText = (prevLast && now - prevLast > 60000) ? faceTimeKo(prevLast) : '';
+        triggerMood('happy', v.name + '님이 왔어요!');
+        if (liveReady()) {
+            let msg = '[얼굴 인식] 지금 카메라 앞에 ' + v.name + '님이 보여요.';
+            msg += ' 지금까지 ' + v.visits + '번 방문했어요.';
+            if (prevText) msg += ' 지난 방문은 ' + prevText + '이었어요.';
+            if (v.note) msg += ' 한 줄 메모: ' + v.note + '.';
+            msg += ' 반갑게 이름을 불러 인사해 주세요. 메모가 있으면 자연스럽게 한마디 건네도 좋아요.';
+            sendLiveTurnText(msg);
+        } else if (!liveOn && !songPlaying) {
+            speak(v.name + '님, 반가워요!');
+        }
+    }
+
+    // --- 얼굴 인식 엔진(face-api.js + 모델) 불러오기: 모두 저장소 안 models/에서 받는다 ---
+    function loadFirstScript(urls) {
+        if (typeof document === 'undefined' || !document.createElement) return Promise.resolve(false);
+        return new Promise((resolve) => {
+            let i = 0;
+            const next = () => {
+                if (i >= urls.length) { resolve(false); return; }
+                const sc = document.createElement('script');
+                sc.src = urls[i++];
+                sc.onload = () => resolve(true);
+                sc.onerror = () => { try { sc.remove(); } catch (e) {} next(); };
+                try { (document.head || document.documentElement || document.body).appendChild(sc); } catch (e) { resolve(false); }
+            };
+            next();
+        });
+    }
+
+    function ensureFaceEngine() {
+        if (faceEngineLoaded) return Promise.resolve(true);
+        if (faceEngineLoading) return faceEngineLoading;
+        faceEngineLoading = (async () => {
+            try {
+                if (!window.faceapi) await loadFirstScript([FACE_LIB_URL]);
+                const fa = window.faceapi;
+                if (!fa || !fa.nets) throw new Error('faceapi missing');
+                if (!fa.nets.tinyFaceDetector.isLoaded) await fa.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URI);
+                if (!fa.nets.faceLandmark68TinyNet.isLoaded) await fa.nets.faceLandmark68TinyNet.loadFromUri(FACE_MODEL_URI);
+                if (!fa.nets.faceRecognitionNet.isLoaded) await fa.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URI);
+                faceEngineLoaded = true;
+                faceEngineLoading = null;
+                if (faceMemoryOn && camActive) { showStatus('얼굴 기억 준비됐어요 — 얼굴을 보여 주세요'); startFaceLoop(); }
+                return true;
+            } catch (e) {
+                faceEngineLoading = null;
+                faceEngineLoaded = false;
+                faceEngineFailedAt = Date.now();
+                showStatus('얼굴 모델을 불러오지 못했어요 — 잠시 뒤 다시 켜 주세요');
+                return false;
+            }
+        })();
+        return faceEngineLoading;
+    }
+
+    // 카메라 화면에서 가장 큰(가까운) 얼굴 하나의 128차원 지문을 뽑는다
+    async function detectFaceDescriptor() {
+        const fa = window.faceapi;
+        if (!fa || !fa.nets) return null;
+        const opts = new fa.TinyFaceDetectorOptions({ inputSize: FACE_DETECT_INPUT, scoreThreshold: 0.45 });
+        const results = await fa.detectAllFaces(el('cam-video'), opts).withFaceLandmarks(true).withFaceDescriptors();
+        if (!results || !results.length) return null;
+        let best = null;
+        for (let i = 0; i < results.length; i++) {
+            const r = results[i];
+            const b = r && r.detection && r.detection.box ? r.detection.box : null;
+            const area = b ? (Number(b.width) || 0) * (Number(b.height) || 0) : 0;
+            if (!best || area > best.area) best = { area: area, r: r };
+        }
+        if (!best || !best.r || !best.r.descriptor) return null;
+        const desc = roundDescriptor(best.r.descriptor);
+        if (!desc) return null;
+        return { descriptor: desc, box: best.r.detection.box };
+    }
+
+    function startFaceLoop() {
+        if (!faceMemoryOn || !camActive) return;
+        if (faceLoopTimer) return;
+        faceLoopTimer = setInterval(faceScanTick, FACE_SCAN_MS);
+        faceScanTick();
+    }
+
+    function stopFaceLoop() {
+        if (faceLoopTimer) { clearInterval(faceLoopTimer); faceLoopTimer = null; }
+        faceBusy = false;
+        faceCandidate = null;
+        currentFaceId = null;
+    }
+
+    async function faceScanTick() {
+        if (!faceMemoryOn || !camActive || faceBusy) return;
+        if (followOn || document.hidden) return;       // 따라다니기·화면 꺼짐 중에는 얼굴 확인을 쉰다
+        const video = el('cam-video');
+        if (!video || !video.videoWidth) return;
+        if (!faceEngineLoaded) {
+            if (Date.now() - faceEngineFailedAt > 30000) ensureFaceEngine();   // 실패하면 30초에 한 번만 다시 시도
+            return;
+        }
+        faceBusy = true;
+        let res = null;
+        try {
+            res = await detectFaceDescriptor();
+        } catch (e) {
+            res = null;
+        }
+        faceBusy = false;
+        try { processFaceResult(res); } catch (e) {}
+    }
+
+    function processFaceResult(res) {
+        const now = Date.now();
+        if (!res || !res.descriptor) {
+            if (currentFaceId && now - lastFaceSeenAt > FACE_ABSENT_MS) {
+                currentFaceId = null;
+                faceCandidate = null;
+            }
+            if (pendingFace && now - pendingFace.at > FACE_PENDING_MS) {
+                pendingFace = null;
+                if (visitorPromptMode === 'new') hideVisitorPrompt();
+            }
+            return;
+        }
+        lastFaceSeenAt = now;
+        lastFaceDesc = res.descriptor;
+        lastFaceDescAt = now;
+        const m = faceMatchOf(res.descriptor);
+        const key = m.level === 'certain' ? ('v:' + m.visitor.id) : (m.level === 'maybe' ? ('m:' + m.visitor.id) : 'new');
+        if (faceCandidate && faceCandidate.key === key) faceCandidate.count++;
+        else faceCandidate = { key: key, count: 1 };
+        if (faceCandidate.count < FACE_CONFIRM_SCANS) return;   // 두 번 이어져야 반응
+        if (currentFaceId === key) return;                      // 같은 사람으로 계속 보고 있음
+        currentFaceId = key;
+        if (m.level === 'certain') onKnownFace(m.visitor, res.descriptor, now, false);
+        else if (m.level === 'maybe') onMaybeFace(m.visitor, now);
+        else onNewFace(res.descriptor, now);
+    }
+
+    function toggleFaceMemory() {
+        faceMemoryOn = !faceMemoryOn;
+        try { localStorage.setItem(FACE_MEM_KEY, faceMemoryOn ? '1' : '0'); } catch (e) {}
+        updateFaceMemoryUi();
+        if (faceMemoryOn) {
+            faceEngineFailedAt = 0;                    // 사용자가 다시 켤 때는 바로 재시도
+            showStatus(!camActive ? '얼굴 기억을 켰어요. 카메라를 켜면 얼굴을 기억해요' : (faceEngineLoaded ? '얼굴 기억을 켰어요 — 얼굴을 보여 주세요' : '얼굴 기억을 켰어요 — 모델을 준비하는 중...'));
+            ensureFaceEngine().then((ok) => { if (ok && faceMemoryOn && camActive) startFaceLoop(); });
+        } else {
+            stopFaceLoop();
+            hideVisitorPrompt();
+            showStatus('얼굴 기억을 껐어요');
+        }
+    }
+
+    // "이분 이름은 ○○님이야", "○○님 기억해" 같은 말을 직접 알아듣는다 (라이브 전사·글자·음성 듣기 공통)
+    function handleVisitorVoiceCommand(text) {
+        const raw = String(text || '').trim();
+        if (!raw) return false;
+        const flat = raw.replace(/\s+/g, '');
+        const END = '(?:님이?야|님이?에요|님이?라고|이라고해|이라고|이에요|예요|입니다|이야|이란다)';
+        let name = '', m = null;
+        if ((m = new RegExp('(?:이분|이사람|이쪽|얘|이아이)(?:의)?이름은?([가-힣a-zA-Z]{2,10}?)' + END).exec(flat))) name = m[1];
+        else if ((m = new RegExp('이름은?([가-힣a-zA-Z]{2,10}?)' + END).exec(flat))) name = m[1];
+        else if ((m = new RegExp('(?:이분|이사람)은?([가-힣a-zA-Z]{2,10}?)' + END).exec(flat))) name = m[1];
+        else if ((m = /([가-힣a-zA-Z]{2,10})님(?:을|는|이|도)?기억해/.exec(flat))) name = m[1];
+        if (!name) return false;
+        const clean = cleanVisitorName(name);
+        if (!clean) return false;
+        const now = Date.now();
+        let desc = null;
+        if (pendingFace && now - pendingFace.at < FACE_PENDING_MS) desc = pendingFace.descriptor;
+        else if (lastFaceDesc && now - lastFaceDescAt < 20000) desc = lastFaceDesc;
+        let v = null;
+        if (desc) {
+            v = addVisitor(clean, desc, {});
+        } else if (currentFaceId && currentFaceId.indexOf('v:') === 0 && lastFaceSeenAt && now - lastFaceSeenAt <= FACE_SEEN_RECENT_MS) {
+            v = visitors.find(x => x.id === currentFaceId.slice(2));
+            if (v && v.name !== clean) { v.name = clean; saveVisitors(); }
+        }
+        if (!v) return false;
+        pendingFace = null;
+        hideVisitorPrompt();
+        currentFaceId = 'v:' + v.id;
+        faceCandidate = { key: currentFaceId, count: FACE_CONFIRM_SCANS };
+        lastGreetAt[v.id] = now;
+        renderVisitorPanel();
+        showStatus(v.name + '님, 기억할게요!');
+        return v;
+    }
+
+    // 라이브 AI의 remember_visitor 도구 처리: 지금 보이는 얼굴에 이름을 붙인다
+    function handleRememberVisitorTool(args) {
+        const a = args || {};
+        const clean = cleanVisitorName(a.name || a.visitor_name || a.person || '');
+        if (!clean) return { ok: false, result: '이름을 알아듣지 못했어요. 이름만 다시 말해 주세요.' };
+        const note = (typeof a.note === 'string') ? a.note.trim().slice(0, 120) : undefined;
+        const now = Date.now();
+        let desc = null;
+        if (pendingFace && now - pendingFace.at < FACE_PENDING_MS) desc = pendingFace.descriptor;
+        else if (lastFaceDesc && now - lastFaceDescAt < 20000) desc = lastFaceDesc;
+        let v = null;
+        if (desc) {
+            v = addVisitor(clean, desc, note !== undefined ? { note: note } : {});
+        } else if (currentFaceId && currentFaceId.indexOf('v:') === 0 && lastFaceSeenAt && now - lastFaceSeenAt <= FACE_SEEN_RECENT_MS) {
+            v = visitors.find(x => x.id === currentFaceId.slice(2));
+            if (v) {
+                v.name = clean;
+                if (note) v.note = note;
+                saveVisitors();
+            }
+        }
+        if (!v) return { ok: false, result: '지금 카메라에 얼굴이 보이지 않아요. 얼굴을 보여 주고 다시 말해 주세요.' };
+        pendingFace = null;
+        hideVisitorPrompt();
+        currentFaceId = 'v:' + v.id;
+        faceCandidate = { key: currentFaceId, count: FACE_CONFIRM_SCANS };
+        lastGreetAt[v.id] = now;
+        renderVisitorPanel();
+        showStatus(v.name + '님, 기억할게요!');
+        return { ok: true, name: v.name, visits: v.visits, remembered: true };
+    }
+
     function handleLive(msg) {
         if (!msg || typeof msg !== 'object') return;
         if (msg.error) {
@@ -4449,7 +5115,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (msg.setupComplete) {
             liveSetupDone = true;
             try {
-                liveWs.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '[참고] 오늘은 ' + todayKor() + ' 입니다.' }] }], turnComplete: false } }));
+                const faceCtx = faceLiveContext();
+                liveWs.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '[참고] 오늘은 ' + todayKor() + ' 입니다.' + (faceCtx ? ' ' + faceCtx : '') }] }], turnComplete: false } }));
             } catch (e) {}
             if (camActive) {
                 startLiveVision();
@@ -4479,6 +5146,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             handleLipstickVoiceCommand(turnInText);
             if (!turnVoiceFired && handleVoiceSwitchCommand(turnInText)) turnVoiceFired = true;
             if (!turnSongFired && handleSongVoiceCommand(turnInText)) turnSongFired = true;
+            if (!turnVisitorFired && handleVisitorVoiceCommand(turnInText)) turnVisitorFired = true;
             const flatIn = turnInText.replace(/\s+/g, '');
             const nowIn = Date.now();
             const mirror = /거울/.test(flatIn);
@@ -4515,6 +5183,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             turnInText = '';
             turnSongFired = false;
             turnVoiceFired = false;
+            turnVisitorFired = false;
             liveReadFlip = false;
             turnMoodByTool = false;
         }
@@ -4569,6 +5238,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         turnText = '';
         turnSongFired = false;
         turnVoiceFired = false;
+        turnVisitorFired = false;
         liveSources.forEach(s => { try { s.stop(); } catch (e) {} });
         liveSources = [];
         liveMouth(false);
@@ -4640,7 +5310,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         liveAwake = true;
         noteActivity();                       // "살피야"로 깨면 쉬던 얼굴을 바로 뜬다
         lastVoiceAt = Date.now();
-        liveText = ''; turnText = ''; turnSongFired = false; turnVoiceFired = false;
+        liveText = ''; turnText = ''; turnSongFired = false; turnVoiceFired = false; turnVisitorFired = false;
         liveMoodHold = false; turnMoodByTool = false;
         setLiveBtn();
         showStatus('라이브 연결 중... 목소리 ' + liveVoice());
@@ -4707,6 +5377,12 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             return;
         }
         if (handleSongVoiceCommand(text)) return;       // "mp3 노래해줘" 같은 노래 글자 명령
+        const memV = handleVisitorVoiceCommand(text);   // "이분 이름은 ○○님이야" 같은 이름 기억 명령
+        if (memV) {
+            if (liveOn) { if (liveAwake) sendLiveText('[얼굴 인식] 방금 이분을 "' + memV.name + '"님으로 기억했어요. 반갑게 인사해 주세요.'); }
+            else speak(memV.name + '님, 기억할게요.');
+            return;
+        }
         if (typeof liveOn !== 'undefined' && liveOn) {
             if (sendLiveText(text)) return;
             pendingTypedText = text;
@@ -4778,6 +5454,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         triggerMood('normal', '대기 중 (시뮬레이션 모드)');
         const savedGlasses = localStorage.getItem('salpimGlasses');
         if (savedGlasses === 'round' || savedGlasses === 'sun') setGlasses(savedGlasses, 'restore');
+        faceMemoryOn = localStorage.getItem(FACE_MEM_KEY) === '1';
+        updateFaceMemoryUi();
+        renderVisitorPanel();
         scheduleBlink();
         resetIdleTimer();
         watchBattery();
