@@ -3,9 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>살피아 (Salpia) 얼굴 UI v6</title>
+    <title>살피 (Salpia) 얼굴 UI v6</title>
     <style>
         /* 얼굴 색 팔레트: 밝은 파스텔 바탕 + 어두운 잉크색 눈·눈썹·입 */
+        @property --face-bg { syntax: '<color>'; inherits: true; initial-value: #bae6fd; }
+        @property --face-bg2 { syntax: '<color>'; inherits: true; initial-value: #7dd3fc; }
+        @property --face-ink { syntax: '<color>'; inherits: true; initial-value: #0b2545; }
+        @property --face-accent { syntax: '<color>'; inherits: true; initial-value: #0369a1; }
+        @property --face-sclera { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
         :root {
             --face-bg: #bae6fd;
             --face-bg2: #7dd3fc;
@@ -13,6 +18,11 @@
             --face-accent: #0369a1;
             --face-sclera: #ffffff;
             --hue: 0deg;
+            /* 표정 색조는 0.35초, 얼굴색 놀이 중에는 0.45초로 부드럽게 바뀐다 */
+            transition: --face-bg 0.35s ease, --face-bg2 0.35s ease, --face-ink 0.35s ease, --face-accent 0.35s ease, --face-sclera 0.35s ease;
+        }
+        :root.color-show {
+            transition-duration: 0.45s;
         }
         * { box-sizing: border-box; }
         body {
@@ -305,7 +315,7 @@
             <button class="top-btn live-main" id="live-btn" onclick="toggleLive()">라이브 대화</button>
             <button class="top-btn" id="read-text-btn" onclick="readTextNow()" title="보이는 글씨를 읽어요">글씨 읽기</button>
             <button class="top-btn" id="rot-btn" onclick="toggleRotate()">화면 회전</button>
-            <select id="hue-sel" onchange="setHue(this.value)" title="살피아 얼굴색">
+            <select id="hue-sel" onchange="setHue(this.value)" title="살피 얼굴색">
                 <option value="0">파랑</option>
                 <option value="50">초록</option>
                 <option value="110">노랑</option>
@@ -314,7 +324,7 @@
                 <option value="280">보라</option>
                 <option value="320">청록</option>
             </select>
-            <select id="voice-sel" onchange="setVoice(this.value)" title="살피아 목소리">
+            <select id="voice-sel" onchange="setVoice(this.value)" title="살피 목소리">
                 <option value="Autonoe" selected>부드러움 · Autonoe</option>
                 <option value="Aoede">밝음 · Aoede</option>
                 <option value="Leda">어림 · Leda</option>
@@ -448,12 +458,12 @@
             <video id="cam-video" autoplay playsinline muted></video>
         </div>
         <div id="seen-pip">
-            <img id="seen-img" alt="살피아가 본 화면">
+            <img id="seen-img" alt="살피가 본 화면">
             <span id="seen-label">본 화면</span>
         </div>
         <div id="snap-preview" onclick="hideSnapPreview()">
-            <img id="snap-preview-img" alt="살피아가 본 사진">
-            <div class="snap-cap" id="snap-preview-cap">살피아가 본 사진</div>
+            <img id="snap-preview-img" alt="살피가 본 사진">
+            <div class="snap-cap" id="snap-preview-cap">살피가 본 사진</div>
             <button class="snap-close">닫기</button>
         </div>
         <canvas id="cam-canvas" width="48" height="36" style="display:none;"></canvas>
@@ -498,22 +508,185 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
             '280': { bg: '#ddd6fe', bg2: '#c4b5fd', ink: '#2e1065', accent: '#5b21b6', sclera: '#ffffff' },   // 보라
             '320': { bg: '#99f6e4', bg2: '#5eead4', ink: '#134e4a', accent: '#0f766e', sclera: '#ffffff' }    // 청록
         };
-        function applyFacePalette(v) {
-            const p = FACE_PALETTES[String(v)] || FACE_PALETTES['0'];
+        function applyFaceColors(p) {
             const r = document.documentElement.style;
             r.setProperty('--face-bg', p.bg);
             r.setProperty('--face-bg2', p.bg2);
             r.setProperty('--face-ink', p.ink);
             r.setProperty('--face-accent', p.accent);
             r.setProperty('--face-sclera', p.sclera);
-            document.body.setAttribute('data-hue', String(v));
+        }
+        function savedHue(){ const v = localStorage.getItem('salpimHue') || '0'; return FACE_PALETTES[String(v)] ? String(v) : '0'; }
+        function applyFacePalette(v) {
+            v = FACE_PALETTES[String(v)] ? String(v) : '0';
+            applyFaceColors(FACE_PALETTES[v]);
+            document.body.setAttribute('data-hue', v);
+        }
+        // ===== 표정별 얼굴색: 감정 표정에서만 잠깐 덮어쓰고, 기본 표정이면 사용자가 고른 색으로 돌아온다 =====
+        const MOOD_TINTS = {
+            happy:     { bg: '#fef3c7', bg2: '#fcd34d', ink: '#4a2c00', accent: '#b45309', sclera: '#ffffff' },   // 따뜻한 노랑·금색
+            cry:       { bg: '#dbeafe', bg2: '#93c5fd', ink: '#0c2a4d', accent: '#1d4ed8', sclera: '#ffffff' },   // 차가운 파란색
+            angry:     { bg: '#ffd9dc', bg2: '#fca5a5', ink: '#5b0a0a', accent: '#b91c1c', sclera: '#fff5f5' },   // 연한 자주·빨강
+            surprised: { bg: '#f8fafc', bg2: '#dbe4ee', ink: '#1e293b', accent: '#64748b', sclera: '#ffffff' },   // 아주 바랜 청회색(하양)
+            sleep:     { bg: '#1e1b4b', bg2: '#312e81', ink: '#e0e7ff', accent: '#818cf8', sclera: '#c7d2fe' },   // 어두운 남색, 글자는 밝게
+            curious:   { bg: '#d1fae5', bg2: '#a7f3d0', ink: '#064e3b', accent: '#0f766e', sclera: '#ffffff' }    // 연한 민트
+        };
+        const FACE_HUE_KEYS = ['0', '50', '110', '160', '230', '280', '320'];
+        let colorShowActive = false;
+        let colorShowTimer = null;
+        let colorShowStep = 0;
+        let colorShowLeft = 0;
+        let colorShowSavedLip = null;
+        let colorShowSavedLipSticky = false;
+        const COLOR_SHOW_STEP_MS = 1300;                  // 1.3초마다 다음 색
+        const COLOR_SHOW_STEPS = 14;                      // 7색 × 2바퀴 ≈ 18.2초
+        function moodHasTint(mood) { return !!MOOD_TINTS[String(mood || '')]; }
+        function applyMoodTint(mood) {
+            if (colorShowActive) return;                  // 얼굴색 놀이 중에는 놀이가 우선
+            if (moodHasTint(mood)) { applyFaceColors(MOOD_TINTS[mood]); return; }
+            applyFacePalette(savedHue());                 // normal·listening·thinking은 사용자가 고른 색 그대로
+        }
+        function startColorShow(seconds) {
+            const secs = Number(seconds);
+            const steps = (isFinite(secs) && secs > 0) ? Math.max(1, Math.min(42, Math.round(secs * 1000 / COLOR_SHOW_STEP_MS))) : COLOR_SHOW_STEPS;
+            if (colorShowTimer) { clearTimeout(colorShowTimer); colorShowTimer = null; }
+            if (!colorShowActive) { colorShowSavedLip = lipstickColor; colorShowSavedLipSticky = lipstickSticky; }
+            colorShowActive = true;
+            const de = document.documentElement;
+            if (de && de.classList) de.classList.add('color-show');
+            applyFacePalette(FACE_HUE_KEYS[0]);
+            colorShowStep = 1;
+            colorShowLeft = steps - 1;
+            showStatus('얼굴색 놀이 중...');
+            if (colorShowLeft <= 0) { stopColorShow(true); return steps; }
+            colorShowTimer = setTimeout(colorShowTick, COLOR_SHOW_STEP_MS);
+            return steps;
+        }
+        function colorShowTick() {
+            colorShowTimer = null;
+            if (!colorShowActive) return;
+            if (colorShowLeft <= 0) { stopColorShow(true); return; }
+            applyFacePalette(FACE_HUE_KEYS[colorShowStep % FACE_HUE_KEYS.length]);
+            if (lipstickColor) setLipstick(LIP_ORDER[colorShowStep % LIP_ORDER.length], { sticky: false });   // 립스틱을 바른 상태면 립 색도 같이 돈다
+            colorShowStep++;
+            colorShowLeft--;
+            if (colorShowLeft <= 0) {
+                colorShowTimer = setTimeout(() => { colorShowTimer = null; stopColorShow(true); }, COLOR_SHOW_STEP_MS);
+                return;
+            }
+            colorShowTimer = setTimeout(colorShowTick, COLOR_SHOW_STEP_MS);
+        }
+        function stopColorShow(quiet) {
+            if (colorShowTimer) { clearTimeout(colorShowTimer); colorShowTimer = null; }
+            const was = colorShowActive;
+            colorShowActive = false;
+            const de = document.documentElement;
+            if (de && de.classList) de.classList.remove('color-show');
+            if (colorShowSavedLip !== null) {
+                const lip = colorShowSavedLip, st = colorShowSavedLipSticky;
+                colorShowSavedLip = null;
+                lipstickColor = lip; lipstickSticky = st; applyLipColor();
+            }
+            applyMoodTint(currentMood);
+            if (was && !quiet) showStatus('얼굴색 놀이를 멈췄어요');
+            return was;
+        }
+        // ===== 립스틱: 입술(mouth) 선 색만 바꾼다 =====
+        const LIP_COLORS = {
+            red:   { name: '빨강', css: '#dc2626' },
+            pink:  { name: '분홍', css: '#ec4899' },
+            coral: { name: '코랄', css: '#ff7a59' },
+            plum:  { name: '자주', css: '#9333ea' }
+        };
+        const LIP_ORDER = ['red', 'pink', 'coral', 'plum'];
+        let lipstickColor = '';
+        let lipstickSticky = false;
+        let lipstickLastIdx = -1;
+        let lipstickAppliedAt = 0;
+        let lastColorCmdAt = 0;
+        let lastLipCmdAt = 0;
+        function applyLipColor() {
+            const m = document.getElementById('mouth');
+            if (!m) return;
+            const lip = LIP_COLORS[lipstickColor];
+            if (m.style) m.style.stroke = lip ? lip.css : '';
+        }
+        function setLipstick(color, opts) {
+            const o = opts || {};
+            color = String(color || '').toLowerCase();
+            if (color === 'basic' || color === 'none' || color === 'off') color = '';
+            if (color && !LIP_COLORS[color]) color = '';
+            lipstickColor = color;
+            if (color) { lipstickLastIdx = LIP_ORDER.indexOf(color); lipstickAppliedAt = Date.now(); }
+            if (o.sticky !== undefined) lipstickSticky = !!o.sticky;
+            else if (!color) lipstickSticky = false;
+            applyLipColor();
+            return lipstickColor;
+        }
+        function nextLipstick() {
+            const i = (lipstickLastIdx + 1) % LIP_ORDER.length;
+            lipstickLastIdx = i;
+            return setLipstick(LIP_ORDER[i], { sticky: false });
+        }
+        function clearLipstick() { return setLipstick('', { sticky: false }); }
+        function pickLipFromText(flat) {
+            if (/(빨강|빨간|레드)/.test(flat)) return 'red';
+            if (/(분홍|핑크)/.test(flat)) return 'pink';
+            if (/(코랄|주황)/.test(flat)) return 'coral';
+            if (/(자주|퍼플|보라)/.test(flat)) return 'plum';
+            return '';
+        }
+        function handleLipstickVoiceCommand(text) {
+            const flat = String(text || '').replace(/\s+/g, '');
+            if (!flat) return false;
+            const now = Date.now();
+            if (now - lastLipCmdAt < 2500) return false;
+            if (/(립스틱|립스)/.test(flat)) {
+                if (/(지워|닦아|빼|벗|해제|꺼|없애)/.test(flat)) {
+                    lastLipCmdAt = now; clearLipstick(); showStatus('립스틱을 지웠어요'); return true;
+                }
+                if (/(발라|바르|칠해|해봐|해줘|보여|놀이|돌려|바꿔|발라둬|발라줘)/.test(flat)) {
+                    lastLipCmdAt = now;
+                    const sticky = /(둬|유지|계속|그대로|남겨)/.test(flat);
+                    const color = pickLipFromText(flat);
+                    if (color) setLipstick(color, { sticky });
+                    else { nextLipstick(); if (sticky && lipstickColor) lipstickSticky = true; }
+                    showStatus('립스틱 ' + (lipstickColor ? LIP_COLORS[lipstickColor].name : '') + ' 발랐어요');
+                    return true;
+                }
+            }
+            if (lipstickColor && /^(지워|닦아|지워줘|닦아줘|빼줘)/.test(flat)) {
+                lastLipCmdAt = now; clearLipstick(); showStatus('립스틱을 지웠어요'); return true;
+            }
+            return false;
+        }
+        function handleColorVoiceCommand(text) {
+            const flat = String(text || '').replace(/\s+/g, '');
+            if (!flat) return false;
+            const now = Date.now();
+            if (/(얼굴색|얼굴색깔|색깔|컬러)/.test(flat) && /(다양|바꿔|바꾸|돌려|놀이|보여|변해|변하|여러)/.test(flat)) {
+                if (now - lastColorCmdAt < 2500) return false;
+                lastColorCmdAt = now;
+                startColorShow();
+                return 'start';
+            }
+            if (colorShowActive && /(그만|멈춰|정지|스톱|그만해|꺼줘)/.test(flat)) {
+                if (now - lastColorCmdAt < 800) return false;
+                lastColorCmdAt = now;
+                stopColorShow();
+                return 'stop';
+            }
+            return false;
         }
         function setHue(v){
             if (!FACE_PALETTES[String(v)]) v = '0';
             localStorage.setItem('salpimHue', v);
+            const h = document.getElementById('hue-sel'); if (h) h.value = v;
+            if (colorShowActive) return;                          // 놀이 중에는 저장만, 끝나면 반영
+            if (moodHasTint(currentMood)) return;                 // 감정 표정 중에는 저장만, 기본 표정으로 돌아오면 반영
             applyFacePalette(v);
         }
-        (function(){ const v = localStorage.getItem('salpimHue') || '0'; applyFacePalette(v); const h = document.getElementById('hue-sel'); if (h) h.value = v; })();
+        (function(){ const v = savedHue(); applyFacePalette(v); const h = document.getElementById('hue-sel'); if (h) h.value = v; })();
         function setVoice(v){
             localStorage.setItem('salpimLiveVoice', v);
             if (typeof liveOn !== 'undefined' && liveOn && liveAwake) {
@@ -521,7 +694,7 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
                 showStatus('목소리를 ' + v + '로 바꿨어요. 다시 연결하는 중...');
                 wakeLive();
             } else {
-                showStatus('목소리를 ' + v + '로 바꿨어요. "살피야"라고 부르면 이 목소리로 대답니다');
+                showStatus('목소리를 ' + v + '로 바꿨어요. "살피" 또는 "살피야"라고 부르면 이 목소리로 대답니다');
             }
         }
         (function(){ const s = document.getElementById('voice-sel'); if (s) s.value = liveVoice(); })();
@@ -653,7 +826,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         el('pupilGroupR').style.transform = `translate(${dx}px, ${dy}px)`;
     }
 
-    function applyFace({ browL, browR, lidTop = 0, lidBot = 0, pupilR = 13, mouth, cheekOp = 0.18, tearOp = 0, sweatOp = 0, gazeX = 0, gazeY = 0 }) {
+    function applyFace({ browL, browR, lidTop = 0, lidBot = 0, pupilR = 13, mouth, cheekOp = 0.18, tearOp = 0, sweatOp = 0, gazeX = 0, gazeY = 0, lip = null }) {
         el('browL').setAttribute('d', browL);
         el('browR').setAttribute('d', browR);
         el('lidL').setAttribute('height', lidTop);
@@ -671,10 +844,12 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         el('tearR').setAttribute('opacity', tearOp);
         el('sweat').setAttribute('opacity', sweatOp);
         setGaze(gazeX, gazeY);
+        if (lip !== null) { const ml = el('mouth'); if (ml && ml.style) ml.style.stroke = lip ? ((LIP_COLORS[lip] && LIP_COLORS[lip].css) || lip) : ''; }
     }
 
     function triggerMood(mood, label = '') {
         if (songPlaying && mood !== 'happy') return;   // 노래 부르는 동안에는 행복한 표정 유지
+        if (mood === 'normal' && lipstickColor && !lipstickSticky && Date.now() - lipstickAppliedAt > 4000) { lipstickColor = ''; applyLipColor(); }
         currentMood = mood;
         if (!restAutoMood) noteActivity();              // 쉬는 중이면 즉시 눈을 뜨고 타이머를 다시 건다
         resetIdleTimer();
@@ -767,6 +942,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                     cheekOp: 0.18
                 });
         }
+        applyMoodTint(mood);
     }
 
     // ===== 조용히 쉬는 동작: 무활동이 길어지면 느린 눈 깜빡임 → 가끔 시선 둘러보기 → 나른하게 눈 반쯤 감기 =====
@@ -1163,7 +1339,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function testSpeak() {
-        speak('안녕하세요 BI 님, 살피아 표정 테스트 중이에요.');
+        speak('안녕하세요 BI 님, 살피 표정 테스트 중이에요.');
     }
 
     function speak(text, pitch = 1, rate = 1, onDone = null) {
@@ -1217,7 +1393,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     // 살핌이 자작곡: 줄마다 음높이를 바꿔 읽음 (노래 파일을 못 불러올 때 대체용)
     const SONG = [
         ['반짝반짝 눈을 뜨고', 1.2], ['또르르르 굴러가요', 1.5],
-        ['오늘 하루 어땠나요', 1.7], ['살피아가 곁에 있어요', 1.3]
+        ['오늘 하루 어땠나요', 1.7], ['살피가 곁에 있어요', 1.3]
     ];
     function sing(i = 0) {
         if (i >= SONG.length) return;
@@ -1259,7 +1435,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         songPlaying = true;
         isSpeaking = true;
         stopRecognition();
-        triggerMood('happy', '♪ 살피아 노래 부르는 중...');
+        triggerMood('happy', '♪ 살피 노래 부르는 중...');
         updateListenButton();
 
         let open = false;
@@ -1409,6 +1585,17 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             speak(glassesMode === 'sun' ? '네, 선글라스 썼어요.' : glassesMode === 'round' ? '네, 둥근 안경 썼어요.' : '네, 안경 벗었어요.');
             return;
         }
+        const cvc = handleColorVoiceCommand(promptText);
+        if (cvc) {
+            if (cvc === 'stop') speak('네, 얼굴색 놀이를 멈췄어요.');
+            else speak('네, 얼굴색을 바꿔 볼게요.');
+            return;
+        }
+        const lvc = handleLipstickVoiceCommand(promptText);
+        if (lvc) {
+            speak(lipstickColor ? ('네, 립스틱 ' + LIP_COLORS[lipstickColor].name + ' 발랐어요.') : '네, 립스틱을 지웠어요.');
+            return;
+        }
         if (SONG_INTENT_RE.test(promptText)) { playSong(); return; }
         const wantsNews = /뉴스|속보|오늘.*(소식|날씨)/.test(promptText);
         if (wantsNews && brain === 'groq') { speak('뉴스는 제미나이나 클로드 버튼으로 물어봐 주세요.'); return; }
@@ -1420,19 +1607,19 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         isThinking = true;
         stopRecognition();
         const seqAtStart = manualSeq;
-        try {
-            const sys = [
-                '당신의 이름은 "살피아"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다.',
-                '이름이나 정체를 물으면 살피아라고 분명히 말하세요. 어떤 AI로 생각하는지 물으면 ' + BRAINS[brain].name + '라고 솔직히 말하세요.',
-                '얼굴은 폰 화면, 눈은 폰 카메라, 귀는 마이크, 몸은 바퀴 로봇입니다.',
-                '따뜻하고 똑똑한 친구처럼 존댓말로 대화하세요. 앞에서 한 이야기를 기억해 이어 가고, 질문에는 먼저 제대로 답한 뒤 필요하면 되물으세요.',
-                '모르는 것은 모른다고 하세요. 뉴스는 검색으로 확인한 것만 말하세요.',
-                '소리로 읽히므로 보통 2~3문장으로, 설명을 원하면 더 길게 답하세요. 목록이나 기호는 쓰지 마세요.',
-                '사진이 있으면 지금 눈에 보이는 장면입니다. 글씨를 읽을 때는 글자 그대로 정확하게 읽고 못 읽겠으면 솔직히 말하세요. 글씨가 좌우가 뒤집힌 거울 글씨처럼 보이면 거울 글씨 같다고 말하세요.',
-                '답은 사람에게 말하듯 자연스러운 문장으로만 하세요. mood, action, say 같은 표정·동작 이름이나 형식은 절대 말하지 마세요.'
-            ].join(' ');
-            const raw = await callBrain(`${sys} 현재 시각: ${new Date().toLocaleString('ko-KR')}`, promptText, snapshot(), wantsNews);
-            const match = raw.match(/\{[\s\S]*\}/);
+        const sys = [
+            '당신의 이름은 "살피"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다.',
+            '이름이나 정체를 물으면 살피라고 분명히 말하세요. 어떤 AI로 생각하는지 물으면 ' + BRAINS[brain].name + '라고 솔직히 말하세요.',
+            '얼굴은 폰 화면, 눈은 폰 카메라, 귀는 마이크, 몸은 바퀴 로봇입니다.',
+            '따뜻하고 똑똑한 친구처럼 존댓말로 대화하세요. 앞에서 한 이야기를 기억해 이어 가고, 질문에는 먼저 제대로 답한 뒤 필요하면 되물으세요.',
+            '모르는 것은 모른다고 하세요. 뉴스는 확인한 내용만 근거로 말하고 지어내지 마세요.',
+            '소리로 읽히므로 보통 2~3문장으로, 설명을 원하면 더 길게 답하세요. 목록이나 기호는 쓰지 마세요.',
+            '사진이 있으면 지금 눈에 보이는 장면입니다. 글씨를 읽을 때는 글자 그대로 정확하게 읽고 못 읽겠으면 솔직히 말하세요. 글씨가 좌우가 뒤집힌 거울 글씨처럼 보이면 거울 글씨 같다고 말하세요.',
+            '답은 사람에게 말하듯 자연스러운 문장으로만 하세요. mood, action, say 같은 표정·동작 이름이나 형식은 절대 말하지 마세요.'
+        ].join(' ');
+        const img = snapshot();
+        const finishReply = (raw) => {
+            const match = String(raw || '').match(/\{[\s\S]*\}/);
             let parsed = null;
             if (match) { try { parsed = JSON.parse(match[0]); } catch (e) { parsed = null; } }
             if (!parsed || typeof parsed !== 'object') {
@@ -1459,11 +1646,30 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             }
             if (parsed.say) speak(parsed.say);
             else scheduleRecognitionRestart();
+        };
+        try {
+            const raw = await callBrain(`${sys} 현재 시각: ${new Date().toLocaleString('ko-KR')}`, promptText, img, wantsNews);
+            finishReply(raw);
         } catch (e) {
+            if (wantsNews) {
+                // 유료 검색 그라운딩이 한도에 막히면 무료 get_news 헤드라인을 넣어 검색 도구 없이 다시 시도한다
+                try {
+                    const news = await getNewsToolText(extractNewsQuery(promptText));
+                    if (news && news.ok) {
+                        const sys2 = `${sys} 현재 시각: ${new Date().toLocaleString('ko-KR')} 방금 무료 뉴스 도구(get_news)로 확인한 최신 뉴스입니다. 이 내용만 근거로 답하고 없는 사실은 지어내지 마세요.\n[뉴스]\n${news.result}`;
+                        const raw2 = await callBrain(sys2, promptText, img, false);
+                        finishReply(raw2);
+                        return;
+                    }
+                } catch (e2) {}
+                isThinking = false;
+                triggerMood('cry', '뉴스를 못 불러왔어요');
+                speak('지금은 뉴스를 못 불러왔어요. 잠시 뒤에 다시 물어봐 주세요.');
+                return;
+            }
             isThinking = false;
             triggerMood('cry', `AI 오류: ${e.message}`);
-            if (wantsNews) speak('뉴스 검색에 실패했어요. API 키의 결제 설정을 확인해 주세요.');
-            else scheduleRecognitionRestart();
+            scheduleRecognitionRestart();
         }
     }
 
@@ -1941,12 +2147,15 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
 
     // ===== v6: 제미나이 라이브 음성 대화 + "살피야" 호출어 =====
     const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-12-2025';
-    const LIVE_SYSTEM = '당신의 이름은 "살피아"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다. 한국어 존댓말로, 소리로 듣기 좋게 다정하게 답하세요. 목록이나 기호는 쓰지 마세요. 보통은 2~3문장으로 짧게 답하되, 글씨를 읽어 달라는 요청에는 읽어야 할 글자가 다 들어갈 때까지 이어서 읽어도 됩니다. ' +
+    const LIVE_SYSTEM = '당신의 이름은 "살피"입니다. 사용자 "BI 님"의 가정용 친구 로봇입니다. 한국어 존댓말로, 소리로 듣기 좋게 다정하게 답하세요. 목록이나 기호는 쓰지 마세요. 보통은 2~3문장으로 짧게 답하되, 글씨를 읽어 달라는 요청에는 읽어야 할 글자가 다 들어갈 때까지 이어서 읽어도 됩니다. ' +
         '카메라로 보이는 화면이 전달되면 그것을 보고 사물·사람·상황을 말해 줘. 사용자가 무언가를 보여 주며 물으면 사물의 이름을 먼저 말하고, 이름이 확실하지 않으면 보이는 색·모양·무늬를 솔직하게 묘사하세요. 보이지 않으면 모른다고 말해. ' +
         '글씨를 읽을 때는 큰 글씨부터 또박또박, 원래 문자 그대로 읽고, 읽을 수 있는 부분까지만 솔직하게 읽어. 한글뿐 아니라 영어·일본어·한자 등 다른 언어도 원래 문자로 읽어. 글자가 너무 작거나 흔들려 못 읽겠으면 무엇을 하면 되는지 바로 알려 줘. 화면 글씨면 주사선·무아레가 생기니 조금 멀어지거나 각도를 살짝 틀어 보라고, 종이면 조금 가까이 대 달라고 말해. 글씨가 좌우가 뒤집힌 거울 글씨처럼 보이면 사용자에게 거울 글씨 같다고 말해. ' +
         'QR 코드 내용을 들으면 읽은 내용을 사용자에게 그대로 알려 주고 링크면 링크라고 말해. ' +
         '날씨를 물으면 추측하지 말고 반드시 get_weather 도구로 확인한 뒤 답하세요. 지역을 말하지 않으면 location을 비워 두면 화천 기준으로 조회됩니다. 화천 기준으로 답할 때는 "화천은"처럼 자연스럽게 밝히세요. 도구 결과를 받지 못했으면 "날씨 정보를 지금은 못 불러왔다"고 솔직하게 말하세요. ' +
-        '최신 뉴스·시세·날짜가 걸린 사실처럼 확인이 필요한 질문은 구글 검색으로 확인해 답하세요. 검색 결과가 없거나 검색을 쓸 수 없으면 지어내지 말고 "지금은 검색 한도 때문에 확인이 어렵다"고 자연스럽게 말하세요.';
+        '최신 뉴스·속보·시세처럼 확인이 필요한 질문은 반드시 get_news 도구로 먼저 확인해 답하세요. 검색어가 뚜렷하면 query에 넣고(예: 테슬라, 경제, 반도체), 아니면 비워 두어 오늘 주요 뉴스를 받으세요. 뉴스는 특히 지어내지 말고, 도구 결과를 받지 못했으면 "지금은 뉴스를 못 불러왔다"고 솔직하게 말하세요. 구글 검색은 보충용으로만 쓰고, 검색 한도에 막혀도 get_news로 확인하세요. ' +
+        '표정을 지어 보라거나 우세요·화내세요·놀라세요·잠 오는 표정처럼 말하면 반드시 set_expression 도구로 얼굴 표정을 바꾸고, 바뀐 표정을 말로 한 줄 설명하세요. 대화 중에도 말투에 맞으면 자주 표정을 바꿔 주세요. 도구 호출은 말하기 전에 바로 하고, 호출한다고 말로 알리지 마세요. ' +
+        '얼굴색을 다양하게 보여 달라 하면 play_colors 도구를 부르세요. 그만하라 하면 stop_colors 도구로 멈추세요. ' +
+        '립스틱을 발라 달라 하면 set_lipstick 도구로 어울리는 색(빨강·분홍·코랄·자주)을 바르고, 지워 달라 하면 none으로 지우세요.';
 
     // ===== 라이브 도구: 날씨(Open-Meteo, API 키 없음) =====
     const LIVE_WEATHER_TOOL = {
@@ -1957,6 +2166,61 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             properties: {
                 location: { type: 'STRING', description: '지역명(한국어 또는 영어). 예: 화천, 서울, 부산. 비우거나 생략하면 화천 기준' }
             }
+        }
+    };
+    // ===== 라이브 도구: 무료 뉴스(Google News RSS, API 키 없음) =====
+    const LIVE_NEWS_TOOL = {
+        name: 'get_news',
+        description: '오늘의 주요 뉴스 헤드라인이나 검색어에 맞는 최신 한국어 뉴스를 조회합니다. 최신 5개를 출처·시각과 함께 돌려줍니다.',
+        parameters: {
+            type: 'OBJECT',
+            properties: {
+                query: { type: 'STRING', description: '검색어(선택). 예: 테슬라, 경제, 반도체, 화천 축제. 비우거나 생략하면 오늘 주요 뉴스 헤드라인' }
+            }
+        }
+    };
+    // ===== 라이브 도구: 표정 =====
+    const LIVE_MOODS = ['happy', 'cry', 'curious', 'surprised', 'angry', 'sleep', 'thinking', 'listening', 'normal'];
+    const LIVE_EXPRESSION_TOOL = {
+        name: 'set_expression',
+        description: '로봇 얼굴 표정을 바꿉니다. 사용자가 표정을 지어 보라거나 우세요·화내세요·놀라세요·잠 오는 표정처럼 말할 때 바로 부르세요.',
+        parameters: {
+            type: 'OBJECT',
+            properties: {
+                mood: {
+                    type: 'STRING',
+                    enum: LIVE_MOODS,
+                    description: 'happy=웃는 행복한 얼굴, cry=우는 얼굴, curious=고개 갸웃 궁금한 얼굴, surprised=눈 동그랗게 놀란 얼굴, angry=눈썹 찌푸린 화난 얼굴, sleep=눈 감은 자는 얼굴, thinking=생각하는 얼굴, listening=경청하는 얼굴, normal=기본 얼굴'
+                }
+            },
+            required: ['mood']
+        }
+    };
+    // ===== 라이브 도구: 얼굴색 놀이·립스틱 =====
+    const LIVE_COLOR_TOOL = {
+        name: 'play_colors',
+        description: '얼굴색을 일곱 가지 색으로 차례로 바꿔 보여 주는 놀이를 시작합니다. 얼굴색을 다양하게 지어 보라거나 바꿔 보라고 할 때 부르세요.',
+        parameters: {
+            type: 'OBJECT',
+            properties: {
+                seconds: { type: 'NUMBER', description: '놀이 시간(초, 선택). 비우면 약 18초(2바퀴)' }
+            }
+        }
+    };
+    const LIVE_STOP_COLOR_TOOL = {
+        name: 'stop_colors',
+        description: '진행 중인 얼굴색 놀이를 멈추고 사용자가 고른 원래 얼굴색으로 돌아갑니다.',
+        parameters: { type: 'OBJECT', properties: {} }
+    };
+    const LIVE_LIPSTICK_TOOL = {
+        name: 'set_lipstick',
+        description: '입술에 립스틱을 바르거나 지웁니다. 사용자가 립스틱을 발라 달라 하면 색을 골라 바르고, 지워 달라 하면 none을 주세요.',
+        parameters: {
+            type: 'OBJECT',
+            properties: {
+                color: { type: 'STRING', enum: ['red', 'pink', 'coral', 'plum', 'none'], description: 'red=빨강, pink=분홍, coral=코랄, plum=자주, none=지우기(기본 입술)' }
+            },
+            required: ['color']
         }
     };
     const HWACHEON_PLACE = { name: '화천', lat: 38.1061, lon: 127.7082 };
@@ -2151,6 +2415,170 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         } catch (e) { return { ok: false, result: '날씨 정보를 지금은 못 불러왔어요.' }; }
     }
 
+    // ===== 무료 뉴스 도구: Google News RSS (한국어 고정, API 키·결제 없음) =====
+    // RSS는 CORS 헤더가 없어서 무료 CORS 중계를 순서대로 시도한다.
+    const NEWS_TIMEOUT_MS = 6000;
+    const NEWS_TOTAL_BUDGET_MS = 16000;
+    const NEWS_MAX_CHARS = 400000;
+    function newsFeedUrl(q) {
+        const base = 'https://news.google.com/rss';
+        return q ? (base + '/search?q=' + encodeURIComponent(q) + '&hl=ko&gl=KR&ceid=KR:ko')
+                 : (base + '?hl=ko&gl=KR&ceid=KR:ko');
+    }
+    const NEWS_PROXIES = [
+        (u) => 'https://api.codetabs.app/v1/proxy?quest=' + encodeURIComponent(u),      // 새 CodeTabs (키 없음, 빠름)
+        (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),           // AllOrigins (가끔 느리고 불안정)
+        (u) => 'https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(u) + '&count=20',   // RSS→JSON (새 주소는 제한적)
+        (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u)       // 옛 CodeTabs (불통이면 건넌다)
+    ];
+    function fetchTextTimeout(url, ms) {
+        try {
+            if (typeof fetch !== 'function') return Promise.resolve(null);
+            const c = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+            let timedOut = false;
+            let timer = null;
+            const work = fetch(url, c ? { signal: c.signal, cache: 'no-store' } : { cache: 'no-store' })
+                .then(r => (r && r.ok && typeof r.text === 'function') ? r.text() : null)
+                .then(txt => (typeof txt === 'string') ? txt.slice(0, NEWS_MAX_CHARS) : null)
+                .catch(() => null);
+            const limit = new Promise(res => {
+                timer = setTimeout(() => { timedOut = true; try { if (c) c.abort(); } catch (e) {} res(null); }, ms);
+            });
+            return Promise.race([work, limit]).then(out => { clearTimeout(timer); return timedOut ? null : out; });
+        } catch (e) { return Promise.resolve(null); }
+    }
+    function decodeXmlEntities(s) {
+        return String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+            .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+            .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch (e) { return ''; } })
+            .replace(/&#(\d+);/g, (m, d) => { try { return String.fromCodePoint(parseInt(d, 10)); } catch (e) { return ''; } })
+            .replace(/&amp;/g, '&');
+    }
+    function parseNewsItemsRegex(xml) {
+        const out = [];
+        const re = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+        let m, n = 0;
+        while ((m = re.exec(xml)) && n < 40) {
+            const b = m[1];
+            const pick = (tag) => {
+                const r = new RegExp('<' + tag + '\\b[^>]*>([\\s\\S]*?)<\\/' + tag + '>', 'i').exec(b);
+                return r ? decodeXmlEntities(r[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()) : '';
+            };
+            out.push({ title: pick('title'), source: pick('source'), pubDate: pick('pubDate'), link: pick('link') });
+            n++;
+        }
+        return out;
+    }
+    function parseNewsItemsFromXml(xml) {
+        try {
+            if (typeof DOMParser !== 'undefined') {
+                const doc = new DOMParser().parseFromString(xml, 'text/xml');
+                if (doc) {
+                    const items = doc.getElementsByTagName('item');
+                    const out = [];
+                    for (let i = 0; i < items.length && i < 40; i++) {
+                        const it = items[i];
+                        const get = (tag) => { try { const n = it.getElementsByTagName(tag)[0]; return n ? (n.textContent || '') : ''; } catch (e) { return ''; } };
+                        out.push({ title: get('title'), source: get('source'), pubDate: get('pubDate'), link: get('link') });
+                    }
+                    if (out.length) return out;
+                }
+            }
+        } catch (e) {}
+        return parseNewsItemsRegex(xml);
+    }
+    function newsTimeMs(pubDate) {
+        let s = String(pubDate || '').trim();
+        if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)) s = s.replace(' ', 'T') + 'Z';   // rss2json은 UTC 'YYYY-MM-DD HH:MM:SS'
+        const t = Date.parse(s);
+        return isFinite(t) ? t : 0;
+    }
+    function newsTimeKor(pubDate) {
+        const ms = newsTimeMs(pubDate);
+        if (!ms) return '';
+        try {
+            const d = new Date(ms + 9 * 3600 * 1000);
+            const hh = String(d.getUTCHours()).padStart(2, '0');
+            const mm = String(d.getUTCMinutes()).padStart(2, '0');
+            return (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + hh + ':' + mm;
+        } catch (e) { return ''; }
+    }
+    function cleanNewsTitle(title, source) {
+        let t = String(title || '').replace(/\s+/g, ' ').trim();
+        const s = String(source || '').replace(/\s+/g, ' ').trim();
+        if (s) {
+            const suf = ' - ' + s;
+            if (t.length > suf.length && t.slice(-suf.length) === suf) t = t.slice(0, -suf.length).trim();
+        }
+        return t;
+    }
+    function buildNewsText(q, items) {
+        const seen = {};
+        const list = [];
+        const sorted = (items || []).slice().sort((a, b) => newsTimeMs(b.pubDate) - newsTimeMs(a.pubDate));
+        for (let i = 0; i < sorted.length; i++) {
+            const it = sorted[i] || {};
+            const src = String(it.source || '').replace(/\s+/g, ' ').trim();
+            const title = cleanNewsTitle(it.title, src);
+            if (!title) continue;
+            const key = title.replace(/\s+/g, '').slice(0, 40);
+            if (seen[key]) continue;
+            seen[key] = 1;
+            list.push({ title: title, source: src, when: newsTimeKor(it.pubDate) });
+            if (list.length >= 5) break;
+        }
+        if (!list.length) return '';
+        const lines = list.map((n, i) => (i + 1) + '. ' + n.title + ((n.source || n.when) ? ' (' + [n.source, n.when].filter(Boolean).join(', ') + ')' : ''));
+        const head = q ? ('"' + q + '" 관련 최신 뉴스 (한국어, 상위 ' + list.length + '개):') : ('오늘 주요 뉴스 헤드라인 (한국어, 상위 ' + list.length + '개):');
+        return head + '\n' + lines.join('\n');
+    }
+    function splitOutletSuffix(title) {
+        const t = String(title || '').replace(/\s+/g, ' ').trim();
+        const m = /^(.*) - ([^-]{1,24})$/.exec(t);
+        if (m && m[1].trim().length >= 4) return { title: m[1].trim(), source: m[2].trim() };
+        return { title: t, source: '' };
+    }
+    async function getNewsToolText(queryRaw) {
+        const q = String(queryRaw == null ? '' : queryRaw).replace(/\s+/g, ' ').trim().slice(0, 80);
+        const feed = newsFeedUrl(q);
+        const started = Date.now();
+        let xmlText = '';
+        let jsonList = null;
+        for (let i = 0; i < NEWS_PROXIES.length; i++) {
+            const left = NEWS_TOTAL_BUDGET_MS - (Date.now() - started);
+            if (left <= 800) break;
+            const url = NEWS_PROXIES[i](feed);
+            const txt = await fetchTextTimeout(url, Math.min(NEWS_TIMEOUT_MS, left));
+            if (!txt) continue;
+            const body = txt.trim();
+            if (!body) continue;
+            if (body.charAt(0) === '{') {
+                try {
+                    const d = JSON.parse(body);
+                    if (d && d.status === 'ok' && Array.isArray(d.items) && d.items.length) {
+                        jsonList = d.items.map(it => {
+                            const sp = splitOutletSuffix(it && it.title);
+                            return { title: sp.title, source: sp.source, pubDate: (it && it.pubDate) || '', link: (it && it.link) || '' };
+                        });
+                        break;
+                    }
+                } catch (e) {}
+                continue;
+            }
+            if (body.indexOf('<rss') >= 0 || body.indexOf('<item>') >= 0 || body.indexOf('<item ') >= 0) { xmlText = body; break; }
+        }
+        const items = xmlText ? parseNewsItemsFromXml(xmlText) : (jsonList || []);
+        const text = buildNewsText(q, items);
+        if (!text) return { ok: false, result: '지금은 뉴스를 못 불러왔어요.' };
+        return { ok: true, result: text };
+    }
+    function extractNewsQuery(t) {
+        let s = String(t || '').replace(/[?？!.,]/g, ' ');
+        s = s.replace(/(오늘|지금|최신|주요|속보|뉴스|소식|알려줘|알려|들려줘|들려|말해줘|말해|보여줘|검색해줘|검색|해줘|관련|대해|대한|기사|어때|있어)/g, ' ');
+        s = s.replace(/\s+/g, ' ').trim();
+        return (s.length >= 2 && s.length <= 40) ? s : '';
+    }
+
     async function handleLiveToolCall(tc) {
         const calls = (tc && Array.isArray(tc.functionCalls)) ? tc.functionCalls : [];
         if (!calls.length) return;
@@ -2164,6 +2592,35 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                     const loc = (fc.args && typeof fc.args.location === 'string') ? fc.args.location : '';
                     resp = await getWeatherToolText(loc);
                 } catch (e) { resp = { ok: false, result: '날씨 정보를 지금은 못 불러왔어요.' }; }
+            } else if (fc.name === 'get_news') {
+                try {
+                    const q = (fc.args && typeof fc.args.query === 'string') ? fc.args.query : '';
+                    resp = await getNewsToolText(q);
+                } catch (e) { resp = { ok: false, result: '지금은 뉴스를 못 불러왔어요.' }; }
+            } else if (fc.name === 'set_expression') {
+                try {
+                    let m = String((fc.args && fc.args.mood) || '').trim().toLowerCase();
+                    if (LIVE_MOODS.indexOf(m) < 0) m = 'normal';
+                    turnMoodByTool = true; liveMoodHold = true;
+                    triggerMood(m);
+                    resp = { ok: true, mood: m };
+                } catch (e) { resp = { ok: false, result: '표정을 바꾸지 못했어요.' }; }
+            } else if (fc.name === 'play_colors') {
+                try {
+                    const secs = (fc.args && fc.args.seconds !== undefined) ? Number(fc.args.seconds) : 0;
+                    const steps = startColorShow(secs > 0 ? secs : undefined);
+                    turnMoodByTool = true; liveMoodHold = true;
+                    resp = { ok: true, playing: true, steps: steps };
+                } catch (e) { resp = { ok: false, result: '얼굴색 놀이를 시작하지 못했어요.' }; }
+            } else if (fc.name === 'stop_colors') {
+                try { stopColorShow(); resp = { ok: true, stopped: true }; }
+                catch (e) { resp = { ok: false, result: '얼굴색 놀이를 멈추지 못했어요.' }; }
+            } else if (fc.name === 'set_lipstick') {
+                try {
+                    let c = String((fc.args && fc.args.color) || '').trim().toLowerCase();
+                    if (c === 'none' || c === 'basic' || c === 'off' || !LIP_COLORS[c]) { setLipstick('', { sticky: false }); resp = { ok: true, color: 'none' }; }
+                    else { setLipstick(c, { sticky: true }); resp = { ok: true, color: c }; }
+                } catch (e) { resp = { ok: false, result: '립스틱을 바르지 못했어요.' }; }
             } else {
                 resp = { ok: false, result: '사용할 수 없는 도구예요.' };
             }
@@ -2176,12 +2633,14 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function liveToolsSetup() {
-        const tools = [{ functionDeclarations: [LIVE_WEATHER_TOOL] }];
+        const tools = [{ functionDeclarations: [LIVE_WEATHER_TOOL, LIVE_NEWS_TOOL, LIVE_EXPRESSION_TOOL, LIVE_COLOR_TOOL, LIVE_STOP_COLOR_TOOL, LIVE_LIPSTICK_TOOL] }];
         if (!liveNoSearch) tools.unshift({ googleSearch: {} });   // 라이브 자체 구글 검색 그라운딩
         return tools;
     }
     const LIVE_STOP_MS = 60000;                       // 1분 조용하면 잠들기
-    const WAKE_RE = /(살피|살핌|살찌|삼피|살비|알피|삶피|살표)/;
+    // 호출어: "살피야" 또는 "살피" 뒤에 조사·말이 붙어도(살피, 살피도, 살피 뭐 해) 부르는 말로 본다.
+    // "살피다/살피는 중/살펴봐"처럼 동사로 쓰인 말은 제외한다.
+    const WAKE_RE = /(살피(?!다|는|던|러|려|지|면|고|게|시|었|어|자|해)|살핌|살찌|삼피|살비|알피|삶피|살표)/;
     let liveOn = false;       // 라이브 대화 켜짐 (대기 포함)
     let liveAwake = false;    // 지금 듣고 말하는 중
     let liveWs = null;
@@ -2204,6 +2663,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let liveAutoTimer = null;
     let liveTapBound = false;
     let liveNoSearch = false;     // 검색 도구가 거부되면 검색 없이 다시 연결 (세션 동안 기억)
+    let liveMoodHold = false;     // set_expression·play_colors로 정한 표정을 듣기 표정이 덮지 않게
+    let turnMoodByTool = false;   // 이번 턴에 표정 도구를 썼는지 (턴 끝 자동 표정 추론을 건너뛈)
 
     // ===== 라이브 대화 기억: 지난 대화를 폰에 저장해 다음에 이어서 대화한다 =====
     const LIVE_MEM_KEY = 'salpimLiveMemory';
@@ -2259,7 +2720,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             }
             const seg = [];
             if (m.u) seg.push('사용자: ' + m.u);
-            if (m.a) seg.push('살피아: ' + m.a);
+            if (m.a) seg.push('살피: ' + m.a);
             const line = (when ? '(' + when + ') ' : '') + seg.join('\n');
             if (lines.length && used + line.length > LIVE_MEM_PROMPT_CHARS) break;
             lines.unshift(line);
@@ -2372,7 +2833,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             liveSources = liveSources.filter(s => s !== src);
             if (!liveSources.length && livePlayCtx && livePlayCtx.currentTime >= livePlayHead - 0.05) {
                 liveMouth(false);
-                if (liveOn && liveAwake) { triggerMood('listening', '듣고 있어요...'); }
+                if (liveOn && liveAwake && !liveMoodHold) { triggerMood('listening', '듣고 있어요...'); }
             }
         };
     }
@@ -2388,6 +2849,11 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         else if (/(졸려|피곤|잘 자|잘자|굿나잇|잠와|자야)/.test(s)) triggerMood('sleep');
         else if (/(궁금|뭐야|뭐지|어떻게|왜|어디|누구|무슨|알려|알고 싶)/.test(s)) triggerMood('curious');
         else if (/(생각해|잠깐|글쎄|음\.\.)/.test(s)) triggerMood('thinking');
+        else if (/(웃어|웃어줘|활짝)/.test(s)) triggerMood('happy');
+        else if (/(화내|화내줘|씩씩)/.test(s)) triggerMood('angry');
+        else if (/(놀라|놀라줘|깜짝)/.test(s)) triggerMood('surprised');
+        else if (/(자자|잘 자|자는 표정)/.test(s)) triggerMood('sleep');
+        else if (/(생각|음\.\.\.|음…)/.test(s)) triggerMood('thinking');
         else triggerMood('normal');
     }
 
@@ -2644,7 +3110,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (!url) { showStatus('사진을 찍지 못했어요'); return; }
         const img = el('snap-preview-img'), cap = el('snap-preview-cap'), box = el('snap-preview');
         if (img) img.src = 'data:image/jpeg;base64,' + url;
-        if (cap) cap.textContent = '살피아가 본 사진 (' + video.videoWidth + '×' + video.videoHeight + ')';
+        if (cap) cap.textContent = '살피가 본 사진 (' + video.videoWidth + '×' + video.videoHeight + ')';
         if (box) box.style.display = 'flex';
         clearTimeout(snapPreviewTimer);
         snapPreviewTimer = setTimeout(hideSnapPreview, 8000);
@@ -2652,9 +3118,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             liveSend({ realtimeInput: { video: { data: url, mimeType: 'image/jpeg' } } });
             liveSend({ realtimeInput: { text: '방금 내가 찍은 사진이야. 무엇이 보이는지 알려 줘.' } });
             liveLastFrameSentAt = Date.now();
-            showStatus('사진을 찍었어요 — 살피아에게 보여 주는 중');
+            showStatus('사진을 찍었어요 — 살피에게 보여 주는 중');
         } else {
-            showStatus('사진을 찍었어요. 라이브 대화를 켜면 살피아가 볼 수 있어요');
+            showStatus('사진을 찍었어요. 라이브 대화를 켜면 살피가 볼 수 있어요');
         }
     }
 
@@ -2674,7 +3140,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             liveReadBoostUntil = Date.now() + 1500;
             showStatus('좌우 반전해서 보냈어요');
         } else {
-            showStatus('사진을 찍었어요. 라이브 대화를 켜면 살피아가 읽어요');
+            showStatus('사진을 찍었어요. 라이브 대화를 켜면 살피가 읽어요');
         }
     }
 
@@ -2988,7 +3454,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 return;
             }
             if (code === 429 || /quota|exceeded|rate.?limit/i.test(em)) {
-                showStatus('지금은 검색 한도 때문에 확인이 어려워요');
+                showStatus('뉴스·검색을 잠시 못 불러와요');
             } else if (!liveSetupDone) {
                 showStatus('라이브 연결 오류');
             }
@@ -3020,9 +3486,12 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         const it = (sc.inputTranscription || {}).text || '';
         if (it) {
             lastVoiceAt = Date.now();
+            if (!turnInText) turnMoodByTool = false;   // 새 발화가 시작되면 이번 턴 도구 표정 표시를 초기화
             turnInText = (turnInText + it).slice(-300);
             handleGlassesVoiceCommand(turnInText);
             handleFollowVoiceCommand(turnInText);
+            handleColorVoiceCommand(turnInText);
+            handleLipstickVoiceCommand(turnInText);
             if (!turnSongFired && handleSongVoiceCommand(turnInText)) turnSongFired = true;
             const flatIn = turnInText.replace(/\s+/g, '');
             const nowIn = Date.now();
@@ -3051,13 +3520,14 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
         if (sc.turnComplete) {
             rememberLiveTurn(turnInText, turnText);
-            if (turnText && !songPlaying) moodFromText(turnText);
+            if (turnText && !songPlaying && !turnMoodByTool) moodFromText(turnText);
             if (el('speech-bubble') && liveText && !songPlaying) showStatus(liveText.slice(0, 80));
             turnText = '';
             liveText = '';
             turnInText = '';
             turnSongFired = false;
             liveReadFlip = false;
+            turnMoodByTool = false;
         }
     }
 
@@ -3103,6 +3573,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
 
     function stopWs() {
         stopLiveVision();
+        liveMoodHold = false; turnMoodByTool = false;
         if (turnInText || turnText) rememberLiveTurn(turnInText, turnText);
         liveSetupDone = false;
         turnInText = '';
@@ -3169,7 +3640,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         stopMic();
         stopWs();
         setLiveBtn();
-        triggerMood('sleep', note || '1분 조용해서 잠들었어요. "살피야"라고 부르면 깨어나요');
+        triggerMood('sleep', note || '1분 조용해서 잠들었어요. "살피" 또는 "살피야"라고 부르면 깨어나요');
         startWake();
     }
 
@@ -3180,6 +3651,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         noteActivity();                       // "살피야"로 깨면 쉬던 얼굴을 바로 뜬다
         lastVoiceAt = Date.now();
         liveText = ''; turnText = ''; turnSongFired = false;
+        liveMoodHold = false; turnMoodByTool = false;
         setLiveBtn();
         showStatus('라이브 연결 중... 목소리 ' + liveVoice());
         try { await livePlayCtx.resume(); } catch (e) {}
@@ -3217,7 +3689,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         ws.onerror = () => { if (liveWs === ws) showStatus('라이브 연결 오류'); };
         ws.onclose = () => {
             if (liveWs !== ws) return;        // 새 연결로 바뀐 뒤 옛 소켓이 닫힌 것은 무시
-            if (liveOn && liveAwake) sleepLive('연결이 끊겨 대기로 돌아왔어요. "살피야"라고 부르면 다시 깨어나요');
+            if (liveOn && liveAwake) sleepLive('연결이 끊겨 대기로 돌아왔어요. "살피" 또는 "살피야"라고 부르면 다시 깨어나요');
         };
         startWatch();
     }
@@ -3263,7 +3735,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 await res;
             }
         } catch (e) {}
-        triggerMood('sleep', '"살피야"라고 부르면 깨어나요');
+        triggerMood('sleep', '"살피" 또는 "살피야"라고 부르면 깨어나요');
         if (!startWake(auto)) { liveOn = false; liveAwake = false; setLiveBtn(); return false; }
         if (!auto) setLiveAuto(true);
         return true;
@@ -3287,10 +3759,10 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         scheduleBlink();
         resetIdleTimer();
         // 사용자가 화면을 누르거나 키를 누르면 쉬는 상태를 즉시 깨운다
-        document.addEventListener('pointerdown', () => { noteActivity(); }, true);
+        document.addEventListener('pointerdown', () => { noteActivity(); if (colorShowActive) stopColorShow(); }, true);
         document.addEventListener('keydown', () => { noteActivity(); }, true);
         noteActivity();
-        // 이전에 라이브 대화를 한 번이라도 썼으면 버튼 없이 혼자 켜져 "살피야"를 기다린다
+        // 이전에 라이브 대화를 한 번이라도 썼으면 버튼 없이 혼자 켜져 "살피"/"살피야"를 기다린다
         if (liveAutoEnabled() && liveKey()) setTimeout(() => { if (!liveOn && liveAutoEnabled()) autoStartLive(); }, 400);
     };
 </script>
