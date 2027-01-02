@@ -12,10 +12,10 @@
         @property --face-accent { syntax: '<color>'; inherits: true; initial-value: #0369a1; }
         @property --face-sclera { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
         :root {
-            --face-bg: #bae6fd;
-            --face-bg2: #7dd3fc;
-            --face-ink: #0b2545;
-            --face-accent: #0369a1;
+            --face-bg: #ffe6cc;
+            --face-bg2: #fdc28f;
+            --face-ink: #4a1f05;
+            --face-accent: #c2410c;
             --face-sclera: #ffffff;
             --hue: 0deg;
             /* 표정 색조는 0.35초, 얼굴색 놀이 중에는 0.45초로 부드럽게 바뀐다 */
@@ -126,6 +126,12 @@
             50%  { transform: translateY(3px) rotate(-3deg) scaleY(1.12); }
             100% { transform: translateY(-2px) rotate(3deg) scaleY(0.95); }
         }
+        #arms { opacity: 0; transform-origin: 160px 240px; }
+        body.mood-cheer #arms { opacity: 1; animation: armsUp 0.45s cubic-bezier(.2,1.4,.4,1) both; }
+        body.mood-cheer #armsL { animation: armWave 0.9s ease-in-out 0.45s infinite alternate; transform-origin: 74px 238px; }
+        body.mood-cheer #armsR { animation: armWave 0.9s ease-in-out 0.55s infinite alternate-reverse; transform-origin: 246px 238px; }
+        @keyframes armsUp { from { opacity: 0; transform: translateY(70px) scaleY(.7); } to { opacity: 1; transform: translateY(0) scaleY(1); } }
+        @keyframes armWave { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
         .pupil-smooth {
             transition: transform 0.35s cubic-bezier(0.25, 0.8, 0.25, 1);
         }
@@ -331,6 +337,13 @@
             <button class="top-btn" id="expr-btn" onclick="toggleExpressionShow()" title="이름 붙은 표정들을 무작위로 하나씩 보여 줘요">다양한 표정</button>
             <button class="top-btn" id="rot-btn" onclick="toggleRotate()">화면 회전</button>
             <select id="hue-sel" onchange="setHue(this.value)" title="살피 얼굴색">
+                <option value="warm">살구(기본)</option>
+                <option value="rose">분홍 살구</option>
+                <option value="cream">크림</option>
+                <option value="cocoa">코코아</option>
+                <option value="sky">연한 하늘</option>
+                <option value="mint">민트</option>
+                <option value="lav">라벤더</option>
                 <option value="0">파랑</option>
                 <option value="50">초록</option>
                 <option value="110">노랑</option>
@@ -505,6 +518,21 @@
                 <path d="M 206 200 Q 214 224 226 226" fill="none" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
                 <circle cx="230" cy="228" r="5" fill="#0f172a"/>
             </g>
+            <!-- 만세 팔: cheer 표정에서 양팔이 올라온다 -->
+            <g id="arms" class="smooth" opacity="0">
+                <g id="armsL">
+                    <path d="M 74 240 L 54 116" stroke="#fcd34d" stroke-width="24" stroke-linecap="round" fill="none"/>
+                    <path d="M 74 240 L 54 116" stroke="#f59e0b" stroke-width="24" stroke-linecap="round" fill="none" opacity="0.22"/>
+                    <circle cx="50" cy="104" r="19" fill="#fde68a" stroke="#d97706" stroke-width="4"/>
+                    <path d="M 36 100 L 24 72 M 46 92 L 40 58 M 56 92 L 58 60 M 64 100 L 74 76" stroke="#d97706" stroke-width="4" stroke-linecap="round" fill="none"/>
+                </g>
+                <g id="armsR">
+                    <path d="M 246 240 L 266 116" stroke="#fcd34d" stroke-width="24" stroke-linecap="round" fill="none"/>
+                    <path d="M 246 240 L 266 116" stroke="#f59e0b" stroke-width="24" stroke-linecap="round" fill="none" opacity="0.22"/>
+                    <circle cx="270" cy="104" r="19" fill="#fde68a" stroke="#d97706" stroke-width="4"/>
+                    <path d="M 284 100 L 296 72 M 274 92 L 280 58 M 264 92 L 262 60 M 256 100 L 246 76" stroke="#d97706" stroke-width="4" stroke-linecap="round" fill="none"/>
+                </g>
+            </g>
             <!-- 형사 소품: 체크 모자와 트렌치코트 깃, 돋보기 -->
             <g id="detectiveGear" class="smooth" opacity="0">
                 <path d="M 66 50 Q 72 4 160 4 Q 248 4 254 50 Z" fill="#b08d5b" stroke="#6b4f2a" stroke-width="4"/>
@@ -582,6 +610,13 @@
 function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe'; }
         // 얼굴 색 팔레트: 밝은 파스텔 바탕(단색·옅은 그라데이션) + 어두운 잉크색 눈·눈썹·입
         const FACE_PALETTES = {
+            'warm':  { bg: '#ffe6cc', bg2: '#fdc28f', ink: '#4a1f05', accent: '#c2410c', sclera: '#ffffff' },   // 살구(따뜻한 기본)
+            'rose':  { bg: '#ffe4e6', bg2: '#fecdd3', ink: '#4c0519', accent: '#be123c', sclera: '#ffffff' },   // 분홍 살구
+            'cream': { bg: '#fff7dc', bg2: '#fde9a8', ink: '#3f3007', accent: '#a16207', sclera: '#ffffff' },   // 크림
+            'cocoa': { bg: '#f3e3d0', bg2: '#e2c4a0', ink: '#3e2723', accent: '#8d6e63', sclera: '#ffffff' },   // 코코아
+            'sky':   { bg: '#e0f2fe', bg2: '#bae6fd', ink: '#082f49', accent: '#0284c7', sclera: '#ffffff' },   // 연한 하늘
+            'mint':  { bg: '#d5fbe9', bg2: '#a7f3d0', ink: '#064e3b', accent: '#0d9488', sclera: '#ffffff' },   // 민트
+            'lav':   { bg: '#ede9fe', bg2: '#d8d0fb', ink: '#2e1065', accent: '#6d28d9', sclera: '#ffffff' },   // 라벤더
             '0':   { bg: '#bae6fd', bg2: '#7dd3fc', ink: '#0b2545', accent: '#0369a1', sclera: '#ffffff' },   // 파랑(하늘색)
             '50':  { bg: '#d9f99d', bg2: '#bef264', ink: '#1a2e05', accent: '#3f6212', sclera: '#ffffff' },   // 초록(연두)
             '110': { bg: '#fef08a', bg2: '#fde047', ink: '#3b2f00', accent: '#854d0e', sclera: '#ffffff' },   // 노랑
@@ -598,9 +633,10 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
             r.setProperty('--face-accent', p.accent);
             r.setProperty('--face-sclera', p.sclera);
         }
-        function savedHue(){ const v = localStorage.getItem('salpimHue') || '0'; return FACE_PALETTES[String(v)] ? String(v) : '0'; }
+        const DEFAULT_HUE = 'warm';
+        function savedHue(){ const v = localStorage.getItem('salpimHue') || DEFAULT_HUE; return FACE_PALETTES[String(v)] ? String(v) : DEFAULT_HUE; }
         function applyFacePalette(v) {
-            v = FACE_PALETTES[String(v)] ? String(v) : '0';
+            v = FACE_PALETTES[String(v)] ? String(v) : DEFAULT_HUE;
             applyFaceColors(FACE_PALETTES[v]);
             document.body.setAttribute('data-hue', v);
         }
@@ -613,7 +649,7 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
             sleep:     { bg: '#1e1b4b', bg2: '#312e81', ink: '#e0e7ff', accent: '#818cf8', sclera: '#c7d2fe' },   // 어두운 남색, 글자는 밝게
             curious:   { bg: '#d1fae5', bg2: '#a7f3d0', ink: '#064e3b', accent: '#0f766e', sclera: '#ffffff' }    // 연한 민트
         };
-        const FACE_HUE_KEYS = ['0', '50', '110', '160', '230', '280', '320'];
+        const FACE_HUE_KEYS = ['warm', 'rose', 'cream', 'cocoa', 'sky', 'mint', 'lav', '0', '50', '110', '160', '230', '280', '320'];
         let colorShowActive = false;
         let colorShowTimer = null;
         let colorShowStep = 0;
@@ -621,7 +657,7 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
         let colorShowSavedLip = null;
         let colorShowSavedLipSticky = false;
         const COLOR_SHOW_STEP_MS = 1300;                  // 1.3초마다 다음 색
-        const COLOR_SHOW_STEPS = 14;                      // 7색 × 2바퀴 ≈ 18.2초
+        const COLOR_SHOW_STEPS = 28;                      // 14색 × 2바퀴 ≈ 36초
         function moodHasTint(mood) { return !!MOOD_TINTS[String(mood || '')]; }
         function applyMoodTint(mood) {
             if (colorShowActive) return;                  // 얼굴색 놀이 중에는 놀이가 우선
@@ -824,7 +860,7 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
             return false;
         }
         function setHue(v){
-            if (!FACE_PALETTES[String(v)]) v = '0';
+            if (!FACE_PALETTES[String(v)]) v = DEFAULT_HUE;
             localStorage.setItem('salpimHue', v);
             const h = document.getElementById('hue-sel'); if (h) h.value = v;
             if (colorShowActive) return;                          // 놀이 중에는 저장만, 끝나면 반영
@@ -1008,7 +1044,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (songPlaying && mood !== 'happy') return;   // 노래 부르는 동안에는 행복한 표정 유지
         if (mood === 'normal' && lipstickColor && !lipstickSticky && Date.now() - lipstickAppliedAt > 4000) { lipstickColor = ''; applyLipColor(); }
         currentMood = mood;
-        if (document.body) document.body.classList.toggle('mood-eating', mood === 'eating');
+        if (document.body) { document.body.classList.toggle('mood-eating', mood === 'eating'); document.body.classList.toggle('mood-cheer', mood === 'cheer'); }
         if (!restAutoMood) noteActivity();              // 쉬는 중이면 즉시 눈을 뜨고 타이머를 다시 건다
         resetIdleTimer();
         if (label) showStatus(label);
