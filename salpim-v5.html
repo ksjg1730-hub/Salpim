@@ -505,6 +505,16 @@
                 <path d="M 206 200 Q 214 224 226 226" fill="none" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
                 <circle cx="230" cy="228" r="5" fill="#0f172a"/>
             </g>
+            <!-- 형사 소품: 체크 모자와 트렌치코트 깃, 돋보기 -->
+            <g id="detectiveGear" class="smooth" opacity="0">
+                <path d="M 66 50 Q 72 4 160 4 Q 248 4 254 50 Z" fill="#b08d5b" stroke="#6b4f2a" stroke-width="4"/>
+                <path d="M 68 42 Q 160 52 252 42 L 254 52 Q 160 62 66 52 Z" fill="#5b3f1d"/>
+                <ellipse cx="160" cy="54" rx="142" ry="14" fill="#a07c4c" stroke="#6b4f2a" stroke-width="4"/>
+                <path d="M 44 238 L 98 198 L 160 232 L 222 198 L 276 238 Z" fill="#d8c7a6" stroke="#8a6d4b" stroke-width="3"/>
+                <path d="M 98 198 L 118 238 M 222 198 L 202 238" fill="none" stroke="#8a6d4b" stroke-width="3"/>
+                <circle cx="248" cy="140" r="26" fill="#e0f2fe" fill-opacity="0.35" stroke="#b45309" stroke-width="6"/>
+                <path d="M 267 160 L 292 184" stroke="#7c2d12" stroke-width="9" stroke-linecap="round"/>
+            </g>
             <!-- 운동 소품: 머리띠 -->
             <g id="sportGear" class="smooth" opacity="0">
                 <path d="M 40 62 Q 160 44 280 62 L 280 82 Q 160 64 40 82 Z" fill="#ef4444" opacity="0.92"/>
@@ -667,7 +677,7 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
         const EXPR_NAMES = {
             happy: '웃는 얼굴', laugh: '깔깔 웃는 얼굴', love: '반한 얼굴', wink: '윙크', shy: '부끄러운 얼굴',
             sweat: '땀 뻘뻘', cheer: '만세·환희에 찬 얼굴', cover: '눈 가리는 얼굴', afraid: '무서운 얼굴', confused: '어리둥절한 얼굴',
-            dizzy: '어질어질한 얼굴', proud: '뿌듯한 얼굴', sleepy: '졸린 얼굴', tired: '피곤한 얼굴(다크서클)', doctor: '의사 가운과 청진기', exercise: '운동하는 얼굴(머리띠)', eating: '밥 먹는 얼굴(혀 움직임)', cry: '우는 얼굴', curious: '궁금한 얼굴',
+            dizzy: '어질어질한 얼굴', proud: '뿌듯한 얼굴', sleepy: '졸린 얼굴', tired: '피곤한 얼굴(다크서클)', doctor: '의사 가운과 청진기', exercise: '운동하는 얼굴(머리띠)', eating: '밥 먹는 얼굴(혀 움직임)', detective: '형사 얼굴(모자·코트·돋보기)', cry: '우는 얼굴', curious: '궁금한 얼굴',
             surprised: '놀란 얼굴', angry: '화난 얼굴', sleep: '자는 얼굴', thinking: '생각하는 얼굴', listening: '듣는 얼굴', normal: '기본 얼굴'
         };
         const EXPR_SHOW_STEP_MS = 1600;   // 1.6초마다 다음 표정
@@ -982,6 +992,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (el('darkCircles')) el('darkCircles').setAttribute('opacity', bagOp);
         if (el('doctorGear')) el('doctorGear').setAttribute('opacity', gearOp === 'doctor' ? 1 : 0);
         if (el('sportGear')) el('sportGear').setAttribute('opacity', gearOp === 'sport' ? 1 : 0);
+        if (el('detectiveGear')) el('detectiveGear').setAttribute('opacity', gearOp === 'detective' ? 1 : 0);
         if (el('tongue')) el('tongue').setAttribute('opacity', tongueOp);
         el('mouth').setAttribute('d', mouth);
         el('cheekL').setAttribute('opacity', cheekOp);
@@ -1213,6 +1224,15 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                     lidTop: 0, lidBot: 8, pupilR: 12,
                     mouth: 'M 132 176 Q 146 190 160 176 Q 174 162 188 176',
                     cheekOp: 0.5, sweatOp: 0.8, gearOp: 'sport'
+                });
+                break;
+            case 'detective':
+                applyFace({
+                    browL: 'M 80 84 Q 106 70 132 80',
+                    browR: 'M 190 66 Q 214 52 240 62',
+                    lidTop: 10, lidTopR: 2, lidBot: 0, pupilR: 12,
+                    mouth: 'M 140 180 Q 160 174 182 180',
+                    cheekOp: 0.1, gearOp: 'detective', gazeX: 6, gazeY: 2
                 });
                 break;
             case 'eating':
@@ -2728,7 +2748,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
     };
     // ===== 라이브 도구: 표정 =====
-    const LIVE_MOODS = ['happy', 'laugh', 'love', 'wink', 'shy', 'sweat', 'cheer', 'cover', 'afraid', 'confused', 'dizzy', 'proud', 'sleepy', 'tired', 'doctor', 'exercise', 'eating', 'cry', 'curious', 'surprised', 'angry', 'sleep', 'thinking', 'listening', 'normal'];
+    const LIVE_MOODS = ['happy', 'laugh', 'love', 'wink', 'shy', 'sweat', 'cheer', 'cover', 'afraid', 'confused', 'dizzy', 'proud', 'sleepy', 'tired', 'doctor', 'exercise', 'eating', 'detective', 'cry', 'curious', 'surprised', 'angry', 'sleep', 'thinking', 'listening', 'normal'];
     const LIVE_EXPRESSION_TOOL = {
         name: 'set_expression',
         description: '로봇 얼굴 표정을 바꿉니다. 사용자가 표정을 지어 보라 하거나 웃어라·화내라·슬퍼하라·만세 하라·눈 가려라·창피해하라·땀 흘려라·졸린 표정처럼 말할 때 바로 부르세요. 분위기에 맞는 표정이면 무엇이든 이 도구로 바꿀 수 있습니다.',
@@ -2738,7 +2758,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 mood: {
                     type: 'STRING',
                     enum: LIVE_MOODS,
-                    description: 'happy=웃는 얼굴, laugh=깔깔대며 웃는 얼굴, love=하트 눈 반한 얼굴, wink=한쪽 눈 윙크, shy=볼 빨개진 부끄러운 얼굴, sweat=땀 뻘뻘 흘리는 얼굴, cheer=만세 하며 신난 얼굴, cover=두 손으로 눈 가리는 얼굴, afraid=무서워하는 얼굴, confused=어리둥절한 얼굴, dizzy=어질어질한 얼굴, proud=뿌듯한 얼굴, sleepy=졸려 눈이 반 감긴 얼굴, tired=다크서클이 있는 피곤한 얼굴, doctor=흰 가운에 청진기를 멘 의사, exercise=운동 머리띠를 하고 땀 흘리며 운동하는 얼굴, eating=입을 크게 벌리고 혀를 움직이며 밥 먹는 얼굴, cry=우는 얼굴, curious=고개 갸웃 궁금한 얼굴, surprised=눈 동그랗게 놀란 얼굴, angry=눈썹 찌푸린 화난 얼굴, sleep=눈 감고 자는 얼굴, thinking=생각하는 얼굴, listening=경청하는 얼굴, normal=기본 얼굴'
+                    description: 'happy=웃는 얼굴, laugh=깔깔대며 웃는 얼굴, love=하트 눈 반한 얼굴, wink=한쪽 눈 윙크, shy=볼 빨개진 부끄러운 얼굴, sweat=땀 뻘뻘 흘리는 얼굴, cheer=만세 하며 신난 얼굴, cover=두 손으로 눈 가리는 얼굴, afraid=무서워하는 얼굴, confused=어리둥절한 얼굴, dizzy=어질어질한 얼굴, proud=뿌듯한 얼굴, sleepy=졸려 눈이 반 감긴 얼굴, tired=다크서클이 있는 피곤한 얼굴, doctor=흰 가운에 청진기를 멘 의사, exercise=운동 머리띠를 하고 땀 흘리며 운동하는 얼굴, eating=입을 크게 벌리고 혀를 움직이며 밥 먹는 얼굴, detective=체크 모자와 트렌치코트를 입고 돋보기를 든 형사 얼굴, cry=우는 얼굴, curious=고개 갸웃 궁금한 얼굴, surprised=눈 동그랗게 놀란 얼굴, angry=눈썹 찌푸린 화난 얼굴, sleep=눈 감고 자는 얼굴, thinking=생각하는 얼굴, listening=경청하는 얼굴, normal=기본 얼굴'
                 }
             },
             required: ['mood']
@@ -3405,6 +3425,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         doctor:    /(의사|진료|진찰|간호사|치료|청진기)/g,
         exercise:  /(운동|헬스|달리기|산책|조깅|스트레칭|근육|땀 흘려)/g,
         eating:    /(밥 먹|밥먹|맛있|냠냠|배고|식사|먹어|간식|한 입)/g,
+        detective: /(형사|탐정|수사|단서|사건|돋보기|추리)/g,
         cry:       /(슬퍼|슬프|우울|눈물|속상|외로|아쉽|아쉬|걱정|서운|안타깝|울어|엉엉)/g,
         angry:     /(화나|화가|짜증|싫어|분노|열받|억울|심통|씩씩|화내)/g,
         surprised: /(어머|세상에|헐|놀라|놀랐|대단|깜짝|와우|어라|믿기지)/g,
