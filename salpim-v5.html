@@ -557,6 +557,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let sttErrorBackoff = 0;
     let isThinking = false;      // AI 응답 대기 중에는 마이크를 켜지 않음
     let speakSeq = 0;            // 이전 음성의 종료 이벤트 무시용
+    let songPlaying = false;     // 살핌이 노래(salpim_song.mp3) 재생 중
     let manualSeq = 0;           // 손으로 조종하면 AI 주행 취소
     let aiStopTimer = null;
     let lastSurprise = 0;
@@ -665,6 +666,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function triggerMood(mood, label = '') {
+        if (songPlaying && mood !== 'happy') return;   // 노래 부르는 동안에는 행복한 표정 유지
         currentMood = mood;
         resetIdleTimer();
         if (label) showStatus(label);
@@ -1028,6 +1030,11 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function speak(text, pitch = 1, rate = 1, onDone = null) {
+        if (songPlaying) {          // 노래 재생 중에 다른 말이 나오면 노래를 멈춘다
+            songAttempt++;
+            songPlaying = false;
+            if (songAudio) { try { songAudio.pause(); songAudio.currentTime = 0; } catch (e) {} }
+        }
         const seq = ++speakSeq;
         isSpeaking = true;
         stopRecognition();
@@ -1069,7 +1076,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
     }
 
-    // 살핌이 자작곡: 줄마다 음높이를 바꿔 읽음
+    // 살핌이 자작곡: 줄마다 음높이를 바꿔 읽음 (노래 파일을 못 불러올 때 대체용)
     const SONG = [
         ['반짝반짝 눈을 뜨고', 1.2], ['또르르르 굴러가요', 1.5],
         ['오늘 하루 어땠나요', 1.7], ['살핌이가 곁에 있어요', 1.3]
@@ -1078,6 +1085,94 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (i >= SONG.length) return;
         triggerMood('happy');
         speak('♪ ' + SONG[i][0], SONG[i][1], 0.75, () => sing(i + 1));
+    }
+
+    // "노래해" → salpim_song.mp3(약 80초)를 재생. 다시 말하면 처음부터, 못 불러오면 sing()으로 대체
+    const SONG_FILE = 'salpim_song.mp3';
+    const SONG_INTENT_RE = /노래\s*(해|불러|들려|틀어)/;
+    let songAudio = null;
+    let songAttempt = 0;
+    let songFileFailed = false;
+
+    function stopSong() {
+        songAttempt++;
+        if (songAudio) { try { songAudio.pause(); songAudio.currentTime = 0; } catch (e) {} }
+        if (!songPlaying) return;
+        songPlaying = false;
+        clearInterval(talkTimer);
+        isSpeaking = false;
+        updateListenButton();
+        triggerMood(currentMood);
+        scheduleRecognitionRestart();
+    }
+
+    function playSong() {
+        const attempt = ++songAttempt;
+        if (songAudio) { try { songAudio.pause(); songAudio.currentTime = 0; } catch (e) {} }
+        clearInterval(talkTimer);
+        speakSeq++;                              // 진행 중인 TTS 소절 체인 멈춤
+        window.speechSynthesis?.cancel();
+        if (liveOn && liveAwake) {               // 라이브 목소리가 겹치지 않게 잠시 멈춤
+            liveSources.forEach(s => { try { s.stop(); } catch (e) {} });
+            liveSources = [];
+            if (livePlayCtx) livePlayHead = livePlayCtx.currentTime;
+            liveMouth(false);
+        }
+        songPlaying = true;
+        isSpeaking = true;
+        stopRecognition();
+        triggerMood('happy', '♪ 살핌이 노래 부르는 중...');
+        updateListenButton();
+
+        let open = false;
+        talkTimer = setInterval(() => {
+            open = !open;
+            el('mouth').setAttribute('d', open ? 'M 134 166 Q 160 200 186 166' : 'M 134 172 Q 160 184 186 172');
+        }, 140);
+
+        const fallbackTts = () => {              // 파일을 못 불러오면 기존 TTS 소절로
+            if (attempt !== songAttempt || !songPlaying) return;
+            songPlaying = false;
+            clearInterval(talkTimer);
+            isSpeaking = false;
+            sing();
+        };
+
+        if (songFileFailed) { fallbackTts(); return; }
+        if (!songAudio) {
+            songAudio = new Audio(SONG_FILE);
+            songAudio.preload = 'auto';
+        }
+        const audio = songAudio;
+        audio.onended = () => {
+            if (attempt !== songAttempt) return;
+            songPlaying = false;
+            clearInterval(talkTimer);
+            isSpeaking = false;
+            updateListenButton();
+            if (liveOn && liveAwake) triggerMood('listening', '♪ 다 불렀어요 — 듣고 있어요...');
+            else triggerMood('happy', '♪ 다 불렀어요');
+            scheduleRecognitionRestart();
+        };
+        audio.onerror = () => {
+            if (attempt !== songAttempt) return;
+            songFileFailed = true;
+            fallbackTts();
+        };
+        try { audio.currentTime = 0; } catch (e) {}
+        const p = audio.play();
+        if (p && p.catch) p.catch((e) => {
+            if (attempt !== songAttempt) return;
+            if (!(e && e.name === 'NotAllowedError')) songFileFailed = true;   // 파일 문제면 다음부터 바로 TTS
+            fallbackTts();
+        });
+    }
+
+    function handleSongVoiceCommand(text) {
+        const flat = String(text || '').replace(/\s+/g, '');
+        if (!flat || !SONG_INTENT_RE.test(flat)) return false;
+        playSong();
+        return true;
     }
 
     // 눈: 카메라가 켜져 있으면 현재 화면 한 장을 같이 보냄
@@ -1154,6 +1249,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
         if (!recognition) { showStatus('이 브라우저는 음성 인식을 지원하지 않습니다'); return; }
         if (isThinking) return;
+        stopSong();
         speakSeq++;
         window.speechSynthesis?.cancel();
         clearInterval(talkTimer);
@@ -1175,7 +1271,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             speak(glassesMode === 'sun' ? '네, 선글라스 썼어요.' : glassesMode === 'round' ? '네, 둥근 안경 썼어요.' : '네, 안경 벗었어요.');
             return;
         }
-        if (/노래\s*(해|불러|들려)/.test(promptText)) { sing(); return; }
+        if (SONG_INTENT_RE.test(promptText)) { playSong(); return; }
         const wantsNews = /뉴스|속보|오늘.*(소식|날씨)/.test(promptText);
         if (wantsNews && brain === 'groq') { speak('뉴스는 제미나이나 클로드 버튼으로 물어봐 주세요.'); return; }
         triggerMood('thinking', '생각하는 중...');
@@ -1665,6 +1761,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             manualSeq++;
             clearTimeout(aiStopTimer);
             stopMove();
+            stopSong();
             speakSeq++;                       // 노래·말 멈춤
             window.speechSynthesis?.cancel();
             clearInterval(talkTimer);
@@ -1723,6 +1820,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     let liveMouthTimer = null;
     let liveText = '';
     let turnText = '';
+    let turnSongFired = false;   // 이번 턴에 '노래해'를 이미 처리했는지
     let wakeRec = null;
     let wakeTimer = null;
     let liveWatchTimer = null;
@@ -1759,6 +1857,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
 
     function playPcm(base64) {
         if (!livePlayCtx) return;
+        if (songPlaying) return;              // 노래 부르는 동안에는 라이브 목소리를 내보내지 않음
         const bin = atob(base64);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -2408,6 +2507,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             turnInText = (turnInText + it).slice(-300);
             handleGlassesVoiceCommand(turnInText);
             handleFollowVoiceCommand(turnInText);
+            if (!turnSongFired && handleSongVoiceCommand(turnInText)) turnSongFired = true;
             const flatIn = turnInText.replace(/\s+/g, '');
             const nowIn = Date.now();
             const mirror = /거울/.test(flatIn);
@@ -2434,11 +2534,12 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             }
         }
         if (sc.turnComplete) {
-            if (turnText) moodFromText(turnText);
-            if (el('speech-bubble') && liveText) showStatus(liveText.slice(0, 80));
+            if (turnText && !songPlaying) moodFromText(turnText);
+            if (el('speech-bubble') && liveText && !songPlaying) showStatus(liveText.slice(0, 80));
             turnText = '';
             liveText = '';
             turnInText = '';
+            turnSongFired = false;
             liveReadFlip = false;
         }
     }
@@ -2487,6 +2588,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         stopLiveVision();
         liveSetupDone = false;
         turnInText = '';
+        turnSongFired = false;
         liveSources.forEach(s => { try { s.stop(); } catch (e) {} });
         liveSources = [];
         liveMouth(false);
@@ -2532,6 +2634,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         clearInterval(liveWatchTimer);
         liveWatchTimer = setInterval(() => {
             if (!liveOn || !liveAwake) return;
+            if (songPlaying) { lastVoiceAt = Date.now(); return; }   // 노래 부르는 동안에는 잠들지 않음
             if (Date.now() - lastVoiceAt > LIVE_STOP_MS) sleepLive();
         }, 3000);
     }
@@ -2551,7 +2654,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         if (!liveOn) return;
         liveAwake = true;
         lastVoiceAt = Date.now();
-        liveText = ''; turnText = '';
+        liveText = ''; turnText = ''; turnSongFired = false;
         setLiveBtn();
         showStatus('라이브 연결 중... 목소리 ' + liveVoice());
         try { await livePlayCtx.resume(); } catch (e) {}
@@ -2591,6 +2694,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function stopLive() {
+        stopSong();
         liveOn = false;
         liveAwake = false;
         setLiveBtn();
@@ -2609,6 +2713,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         const key = apiKey || localStorage.getItem('salpimGeminiKey') || '';
         if (!key) { showStatus('먼저 제미나이 키를 저장해 주세요'); el('api-key-input').focus(); return; }
         if (autoListenEnabled) { autoListenEnabled = false; stopRecognition(); updateListenButton(); }
+        stopSong();
         liveOn = true;
         liveAwake = false;
         setLiveBtn();
