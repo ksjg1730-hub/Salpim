@@ -635,7 +635,7 @@
             <div class="visitor-head"><span>방문자 명부 <small id="visitor-count"></small></span><button class="visitor-del" onclick="toggleVisitorPanel()" title="닫기">✕</button></div>
             <div id="visitor-list"></div>
             <div class="visitor-foot">
-                <span class="visitor-privacy">사진은 저장·전송하지 않고, 얼굴 지문 숫자와 이름·메모만 이 기기에 남아요.</span>
+                <span class="visitor-privacy">얼굴 사진은 저장하거나 보내지 않고, 얼굴 지문 숫자와 이름·메모만 이 기기에 남아요.</span>
                 <button class="visitor-clear" onclick="clearVisitors()">전부 지우기</button>
             </div>
         </div>
@@ -4505,7 +4505,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     const VISITORS_KEY = 'salpimVisitors';          // 방문자 명부 (localStorage)
     const FACE_MODEL_URI = 'models';                // 저장소 안의 모델 폴더 (GitHub Pages가 직접 내려줌)
     const FACE_LIB_URL = 'models/face-api.min.js';
-    const FACE_SCAN_MS = 2500;                      // 얼굴 확인 간격 (2.5초에 한 번)
+    const FACE_SCAN_MS = 3000;                      // 얼굴 확인 간격 (3초에 한 번)
     const FACE_MATCH_DIST = 0.5;                    // 128차원 지문 거리(유클리드)가 이 이하면 같은 사람으로 인정
     const FACE_MATCH_MAYBE = 0.6;                   // 이 거리까지는 "혹시 ○○님 맞으세요?" 하고 물어본다
     const FACE_CONFIRM_SCANS = 2;                   // 같은 결과가 두 번 이어져야 반응 (순간 오인식 방지)
@@ -4514,7 +4514,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     const FACE_ABSENT_MS = 8000;                    // 이 시간 얼굴이 안 보이면 나간 사람으로 본다
     const FACE_PENDING_MS = 90000;                  // 처음 본 얼굴 지문을 들고 이름을 기다리는 시간
     const FACE_SEEN_RECENT_MS = 15000;              // 이 시간 안에 본 얼굴만 "지금 보이는 얼굴"로 본다
-    const FACE_DETECT_INPUT = 224;                  // TinyFaceDetector 입력 크기 (작을수록 빠름)
+    const FACE_DETECT_INPUT = 320;                  // TinyFaceDetector 입력 크기 (224는 작은 얼굴을 놓쳐서 320)
 
     let faceMemoryOn = false;
     let faceEngineLoading = null;
