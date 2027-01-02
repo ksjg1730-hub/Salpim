@@ -1388,9 +1388,18 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             if (typeof window.cocoSsd === 'undefined') await loadFollowScript(FOLLOW_COCO_URLS);
             if (!window.tf || !window.cocoSsd) throw new Error('tf/cocoSsd 없음');
             try { await window.tf.ready(); } catch (e) {}
-            const model = await window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
-            followModel = model;
-            return model;
+            let lastErr = null;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const model = await window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
+                    followModel = model;
+                    return model;
+                } catch (e) {
+                    lastErr = e;
+                    if (attempt === 0) await new Promise(r => setTimeout(r, 1000));   // 한 번 더 시도
+                }
+            }
+            throw lastErr || new Error('model load failed');
         })();
         try {
             return await followLoading;
