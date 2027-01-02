@@ -87,6 +87,9 @@
         .top-btn.live-main { background: #0284c7; border-color: #38bdf8; font-size: 14px; font-weight: 800; padding: 8px 14px; }
         .top-btn.live-main.on { background: #dc2626; border-color: #f87171; }
         .top-btn.active { background: #0284c7; border-color: #38bdf8; }
+        /* 따라다니기 상태 표시 */
+        #follow-status { font-size: 12px; font-weight: 600; color: #7dd3fc; white-space: nowrap; }
+        #follow-status:empty { display: none; }
         #face-container {
             flex: 1;
             display: flex;
@@ -329,6 +332,8 @@
             <button class="top-btn" id="glasses-round-btn" onclick="toggleGlasses('round')" title="둥근 안경">안경</button>
             <button class="top-btn" id="glasses-sun-btn" onclick="toggleGlasses('sun')" title="선글라스">선글라스</button>
             <button class="top-btn" id="ble-btn" onclick="toggleBle()">BLE 연결</button>
+            <button class="top-btn" id="follow-btn" onclick="toggleFollow()" title="폰 카메라로 사람을 찾아 따라가는 가벼운 자율 주행">따라다니기</button>
+            <span id="follow-status"></span>
         </div>
     </div>
 
@@ -824,7 +829,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             setCamUi();
             liveLastFrameLuma = null;
             liveLastFrameSentAt = 0;
-            showStatus((camFacing === 'environment' ? '뒤카메라' : '앞카메라') + '로 보고 있어요');
+            if (followOn) stopFollow('카메라를 바꿔서 따라다니기를 멈췄어요 (' + camLabel() + ')');
+            else showStatus((camFacing === 'environment' ? '뒤카메라' : '앞카메라') + '로 보고 있어요');
             if (liveOn && liveAwake && liveSetupDone && liveWs && liveWs.readyState === 1) {
                 setTimeout(() => { liveVisionTick(); }, 400);
             }
@@ -839,6 +845,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         const video = el('cam-video');
 
         if (camActive) {
+            if (followOn) stopFollow('');
             camActive = false;
             clearInterval(camLoopTimer);
             clearInterval(qrTimer); qrTimer = null;
@@ -1158,6 +1165,12 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     // AI 호출
     async function askAI(promptText) {
         if (isThinking) return;
+        const fv = handleFollowVoiceCommand(promptText);
+        if (fv) {
+            if (fv === 'off') speak('네, 따라다니기를 멈췄어요.');
+            else setTimeout(() => { if (followOn) speak('네, 따라다닐게요.'); }, 100);
+            return;
+        }
         if (handleGlassesVoiceCommand(promptText)) {
             speak(glassesMode === 'sun' ? '네, 선글라스 썼어요.' : glassesMode === 'round' ? '네, 둥근 안경 썼어요.' : '네, 안경 벗었어요.');
             return;
@@ -1205,7 +1218,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             if (parsed.mood) triggerMood(parsed.mood);
             else if (parsed.say) moodFromText(parsed.say);
             if (['f', 'b', 'l', 'r'].includes(parsed.action)
-                && manualSeq === seqAtStart && !document.hidden) {
+                && manualSeq === seqAtStart && !document.hidden && !followOn) {
                 move(parsed.action);
                 clearTimeout(aiStopTimer);
                 aiStopTimer = setTimeout(stopMove, 700);
@@ -1223,6 +1236,11 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     // Web BLE (Nordic UART) + 직렬화 전송 큐
     async function toggleBle() {
         if (bleConnected && bleDevice) {
+            if (followOn) {
+                endFollow();
+                latestBleCmd = 's';
+                try { await bleRxChar.writeValue(textEncoder.encode('s')); } catch (e) {}
+            }
             bleDevice.gatt.disconnect();
             return;
         }
@@ -1267,6 +1285,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     function stopMove() {
+        if (followOn) endFollow();   // 따라다니기 중이면 함께 해제 (아래에서 's' 발송)
         if (bleInterval) {
             clearInterval(bleInterval);
             bleInterval = null;
@@ -1311,6 +1330,298 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
     }
 
+    // ===== 따라다니기(자율 추종): 폰 카메라 + TensorFlow.js COCO-SSD(lite_mobilenet_v2)로 사람을 찾아 f/l/r/s =====
+    // 서버 없이 브라우저에서만 돌고, BLE가 없으면 [시뮬레이션 BLE]로 명령만 보여 준다.
+    // 카메라는 기존 <video id="cam-video"> 스트림을 그대로 줄여 그려 쓴다(앞/뒤 카메라 버튼과 같은 스트림).
+    const FOLLOW_INTERVAL_MS = 400;       // 프레임 추정 간격(약 2.5Hz)
+    const FOLLOW_KEEP_MS = 200;           // 명령 반복(약 5Hz) — 펌웨어 500ms 타임아웃 안에 계속 들어가게
+    const FOLLOW_LOSE_MS = 1800;          // 사람을 확인한 뒤 이 시간 동안 안 보이면 정지·해제
+    const FOLLOW_FIND_MS = 20000;         // 처음부터 한 번도 못 찾으면 그만두기
+    const FOLLOW_FRAME_W = 480;           // 추정용으로 줄여 그리는 프레임 너비
+    const FOLLOW_CLOSE_H = 0.62;          // 사람 박스 높이 비율이 이보다 크면 다가온 것 → s
+    const FOLLOW_FAR_H = 0.52;            // 이보다 작으면 먼 것 → f
+    const FOLLOW_TF_URLS = [
+        'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js',
+        'https://unpkg.com/@tensorflow/tfjs@4.22.0/dist/tf.min.js'
+    ];
+    const FOLLOW_COCO_URLS = [
+        'https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js',
+        'https://unpkg.com/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js'
+    ];
+    let followOn = false;          // 따라다니기 모드 켜짐
+    let followStarting = false;    // 시작 처리 중(중복 클릭 방지)
+    let followModel = null;        // 로드된 coco-ssd 모델
+    let followLoading = null;      // 모델 로딩 중 프로미스
+    let followTimer = null;        // 다음 프레임 추정 예약
+    let followKeepTimer = null;    // 5Hz 명령 반복
+    let followCanvas = null;       // 추정용 축소 캔버스
+    let followCmd = 's';           // 지금 보내는 명령
+    let followNote = '';           // 작은 상태 표시 문구
+    let followEverSeen = false;    // 이번 모드에서 사람을 한 번이라도 봤는지
+    let followLastSeenAt = 0;
+    let followStartedAt = 0;
+    let followErrors = 0;
+    let followBadFrames = 0;
+    let lastFollowVoiceAt = 0;
+
+    function loadFollowScript(urls) {
+        return new Promise((resolve, reject) => {
+            let i = 0;
+            const tryNext = () => {
+                if (i >= urls.length) { reject(new Error('script load failed')); return; }
+                const sc = document.createElement('script');
+                sc.src = urls[i++];
+                sc.async = true;
+                sc.onload = () => resolve(true);
+                sc.onerror = () => { try { sc.remove(); } catch (e) {} tryNext(); };
+                document.head.appendChild(sc);
+            };
+            tryNext();
+        });
+    }
+
+    async function ensureFollowModel() {
+        if (followModel) return followModel;
+        if (followLoading) return followLoading;
+        followLoading = (async () => {
+            if (typeof window.tf === 'undefined') await loadFollowScript(FOLLOW_TF_URLS);
+            if (typeof window.cocoSsd === 'undefined') await loadFollowScript(FOLLOW_COCO_URLS);
+            if (!window.tf || !window.cocoSsd) throw new Error('tf/cocoSsd 없음');
+            try { await window.tf.ready(); } catch (e) {}
+            const model = await window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
+            followModel = model;
+            return model;
+        })();
+        try {
+            return await followLoading;
+        } finally {
+            followLoading = null;
+        }
+    }
+
+    function followGrab() {
+        const video = el('cam-video');
+        if (!camActive || !video || !video.videoWidth || video.readyState < 2) return null;
+        const c = followCanvas || (followCanvas = document.createElement('canvas'));
+        const w = FOLLOW_FRAME_W;
+        const h = Math.max(1, Math.round(w * video.videoHeight / video.videoWidth));
+        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+        try { c.getContext('2d').drawImage(video, 0, 0, w, h); } catch (e) { return null; }
+        return c;
+    }
+
+    function updateFollowUi() {
+        const btn = el('follow-btn');
+        const st = el('follow-status');
+        if (btn) {
+            btn.classList.toggle('active', followOn);
+            btn.innerText = followOn ? '따라다니기 끄기' : '따라다니기';
+        }
+        if (st) st.textContent = followOn ? (followNote || '준비 중...') : '';
+    }
+
+    function followSetCmd(cmd, note) {
+        const changed = cmd !== followCmd;
+        followCmd = cmd;
+        if (note !== undefined) followNote = note;
+        updateFollowUi();
+        if (changed) enqueueBle(cmd, cmd === 's');
+    }
+
+    // 감지 결과에서 명령을 고른다: 가운데 큰 물체 → s, 사람이 좌/우 → l/r, 가운데 사람 → 거리에 따라 f/s
+    function followPick(dets, W, H) {
+        let person = null, blocker = null;
+        for (const d of dets) {
+            if (!d || !d.bbox || !d.score) continue;
+            const x = d.bbox[0], y = d.bbox[1], w = d.bbox[2], h = d.bbox[3];
+            const cx = (x + w / 2) / W;
+            const cy = (y + h / 2) / H;
+            const area = (w * h) / (W * H);
+            if (d.class === 'person') {
+                if (d.score < 0.45 || area < 0.008) continue;
+                if (!person || area > person.area) person = { cx, cy, hf: h / H, area };
+            } else if (d.score >= 0.5) {
+                // 가운데를 크게 가린 물체(가구·벽·문 등)는 충돌 위험으로 본다
+                if (cx > 0.25 && cx < 0.75 && cy > 0.2 && (area >= 0.18 || (w / W >= 0.45 && h / H >= 0.45))) {
+                    if (!blocker || area > blocker.area) blocker = { cx, cy, area, cls: d.class };
+                }
+            }
+        }
+        if (!person) return { person: null, cmd: 's', note: '사람 찾는 중...' };
+        if (blocker) return { person, cmd: 's', note: '앞이 막혀서 멈춤' };
+        const dx = person.cx - 0.5;
+        const turning = followCmd === 'l' || followCmd === 'r';
+        const dz = turning ? 0.10 : 0.14;      // 회전을 시작한 뒤엔 조금 더 오래 돌게(떨림 방지)
+        if (dx < -dz) return { person, cmd: 'l', note: '사람이 왼쪽 — 좌회전' };
+        if (dx > dz) return { person, cmd: 'r', note: '사람이 오른쪽 — 우회전' };
+        if (person.hf >= FOLLOW_CLOSE_H) return { person, cmd: 's', note: '사람이 가까움 — 정지' };
+        if (person.hf <= FOLLOW_FAR_H) return { person, cmd: 'f', note: '사람을 따라 앞으로' };
+        if (followCmd === 'f') return { person, cmd: 'f', note: '사람을 따라 앞으로' };
+        return { person, cmd: 's', note: '거리 유지 — 정지' };
+    }
+
+    function scheduleFollowTick(ms) {
+        if (followTimer) clearTimeout(followTimer);
+        followTimer = setTimeout(followTick, ms);
+    }
+
+    async function followTick() {
+        followTimer = null;
+        if (!followOn) return;
+        const t0 = Date.now();
+        const tracksLive = !!(camStream && camStream.getVideoTracks().some(t => t.readyState === 'live'));
+        if (!camActive || !tracksLive) {
+            stopFollow('카메라가 꺼져서 따라다니기를 멈췄어요');
+            return;
+        }
+        const canvas = followGrab();
+        if (!canvas || !followModel) {
+            followBadFrames++;
+            if (followBadFrames > 15) { stopFollow('카메라 화면이 들어오지 않아 따라다니기를 멈췄어요'); return; }
+            followSetCmd('s', '카메라 화면 기다리는 중...');
+            scheduleFollowTick(FOLLOW_INTERVAL_MS);
+            return;
+        }
+        followBadFrames = 0;
+        let dets = [];
+        try {
+            dets = await followModel.detect(canvas, 8, 0.4);
+            followErrors = 0;
+        } catch (e) {
+            if (!followOn) return;
+            followErrors++;
+            if (followErrors >= 3) { stopFollow('사람 인식에 문제가 생겨 따라다니기를 멈췄어요'); return; }
+            scheduleFollowTick(FOLLOW_INTERVAL_MS);
+            return;
+        }
+        if (!followOn) return;
+        const picked = followPick(dets || [], canvas.width, canvas.height);
+        const now = Date.now();
+        if (picked.person) {
+            followEverSeen = true;
+            followLastSeenAt = now;
+            followSetCmd(picked.cmd, picked.note);
+        } else if (followEverSeen) {
+            if (now - followLastSeenAt > FOLLOW_LOSE_MS) {
+                stopFollow('사람이 안 보여서 따라다니기를 멈췄어요');
+                return;
+            }
+            followSetCmd('s', '사람 찾는 중...');
+        } else if (now - followStartedAt > FOLLOW_FIND_MS) {
+            stopFollow('사람을 못 찾아서 따라다니기를 멈췄어요');
+            return;
+        } else {
+            followSetCmd('s', '사람 찾는 중...');
+        }
+        scheduleFollowTick(Math.max(60, FOLLOW_INTERVAL_MS - (Date.now() - t0)));
+    }
+
+    function endFollow() {
+        followOn = false;
+        if (followTimer) { clearTimeout(followTimer); followTimer = null; }
+        if (followKeepTimer) { clearInterval(followKeepTimer); followKeepTimer = null; }
+        followCmd = 's';
+        followNote = '';
+        updateFollowUi();
+    }
+
+    // 따라다니기 끄기 + 정지 명령(s) 발송
+    function stopFollow(reason) {
+        const wasOn = followOn;
+        endFollow();
+        if (wasOn) {
+            latestBleCmd = 's';
+            enqueueBle('s', true);
+        }
+        if (reason) showStatus(reason);
+    }
+
+    function emergencyBleStop() {
+        if (followOn) endFollow();
+        if (bleInterval) { clearInterval(bleInterval); bleInterval = null; }
+        latestBleCmd = 's';
+        if (bleConnected && bleRxChar) {
+            try {
+                const p = bleRxChar.writeValue(textEncoder.encode('s'));
+                if (p && p.catch) p.catch(() => {});
+            } catch (e) {}
+        }
+    }
+    window.addEventListener('pagehide', emergencyBleStop);
+    window.addEventListener('beforeunload', emergencyBleStop);
+
+    async function toggleFollow() {
+        if (followOn) { stopFollow('따라다니기를 멈췄어요'); return; }
+        if (followStarting) return;
+        followStarting = true;
+        try {
+            if (!camActive) {
+                showStatus('따라다니기: 카메라를 켜는 중...');
+                await toggleCamera();
+                if (camActive) await new Promise(r => setTimeout(r, 300));
+            }
+            if (!camActive) {
+                showStatus('카메라가 없으면 따라다닐 수 없어요');
+                return;
+            }
+            followOn = true;
+            followCmd = 's';
+            followNote = '사람 찾는 중...';
+            followEverSeen = false;
+            followLastSeenAt = 0;
+            followStartedAt = Date.now();
+            followErrors = 0;
+            followBadFrames = 0;
+            updateFollowUi();
+            // 손으로 누르던 모터·AI 주행이 겹치지 않게 정리
+            manualSeq++;
+            clearTimeout(aiStopTimer);
+            if (bleInterval) { clearInterval(bleInterval); bleInterval = null; }
+            activePointerId = null;
+            document.querySelectorAll('.motor-btn.pressed').forEach(b => b.classList.remove('pressed'));
+            latestBleCmd = 's';
+            enqueueBle('s', true);
+            if (followKeepTimer) clearInterval(followKeepTimer);
+            followKeepTimer = setInterval(() => {
+                if (!followOn) return;
+                enqueueBle(followCmd, followCmd === 's');
+            }, FOLLOW_KEEP_MS);
+            showStatus('따라다니기 준비 중... (사람을 비춰 주세요)');
+            try {
+                await ensureFollowModel();
+            } catch (e) {
+                stopFollow('인식 모델을 불러오지 못해 따라다니기를 멈췄어요');
+                return;
+            }
+            if (!followOn) return;
+            showStatus('따라다니기 시작 — 카메라에 사람을 비춰 주세요');
+            scheduleFollowTick(0);
+        } finally {
+            followStarting = false;
+        }
+    }
+
+    // 말로 켜고 끄기(짧고 뚜렷한 말만 받는다): "따라와" / "따라다니기 그만"·"멈춰"
+    const FOLLOW_VOICE_ON_RE = /(따라다녀|따라와|따라와요|따라와줘|따라와라|따라와봐|따라오|따라다니기(시작|켜|틀어|해))/;
+    const FOLLOW_VOICE_OFF_RE = /(그만따라|따라.*(그만|멈춰|정지|꺼|끄|해제)|멈춰|정지|스톱|stop)/i;
+    function handleFollowVoiceCommand(text) {
+        const flat = String(text || '').replace(/\s+/g, '');
+        if (!flat || flat.length > 14) return false;
+        const now = Date.now();
+        if (now - lastFollowVoiceAt < 4000) return false;
+        if (followOn && FOLLOW_VOICE_OFF_RE.test(flat)) {
+            lastFollowVoiceAt = now;
+            stopFollow('따라다니기를 멈췄어요');
+            return 'off';
+        }
+        if (!followOn && FOLLOW_VOICE_ON_RE.test(flat)) {
+            lastFollowVoiceAt = now;
+            toggleFollow();
+            return 'on';
+        }
+        return false;
+    }
+
     // 포인터 이벤트 기반 안전한 모터 버튼 바인딩
     function bindMotorButtons() {
         document.querySelectorAll('.motor-btn').forEach((btn) => {
@@ -1323,6 +1634,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 clearTimeout(aiStopTimer);
                 btn.classList.add('pressed');
                 try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+                if (followOn) stopFollow('직접 조종해서 따라다니기를 멈췄어요');
                 move(cmd);
             });
 
@@ -1911,7 +2223,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     }
 
     async function qrScanTick() {
-        if (!camActive || qrBusy) return;
+        if (!camActive || qrBusy || followOn) return;   // 따라다니기 중에는 QR 판독을 쉬어 CPU를 아낀다
         const video = el('cam-video');
         if (!video || !video.videoWidth) return;
         qrBusy = true;
@@ -2084,6 +2396,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             lastVoiceAt = Date.now();
             turnInText = (turnInText + it).slice(-300);
             handleGlassesVoiceCommand(turnInText);
+            handleFollowVoiceCommand(turnInText);
             const flatIn = turnInText.replace(/\s+/g, '');
             const nowIn = Date.now();
             const mirror = /거울/.test(flatIn);
