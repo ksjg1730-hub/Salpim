@@ -277,6 +277,10 @@
         .ctrl-btn:active, .ctrl-btn.pressed { background: #3b4b63; transform: scale(0.96); }
         .ctrl-btn.stop-btn { background: #7f1d1d; color: #fee2e2; }
         .ctrl-btn.stop-btn:active, .ctrl-btn.stop-btn.pressed { background: #991b1b; }
+        .btn-row.type-row { grid-template-columns: 1fr auto; }
+        #type-input { padding: 10px 12px; font-size: 14px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; outline: none; }
+        #type-input:focus { border-color: #38bdf8; }
+        .type-send { padding: 10px 16px; background: #0284c7; color: #fff; }
         .ctrl-btn.talk-btn { background: #1d4ed8; color: #dbeafe; }
         .ctrl-btn.talk-btn.active { background: #0284c7; box-shadow: 0 0 0 2px #38bdf8 inset; }
         /* 주소창을 뺀 실제 화면 높이 */
@@ -317,6 +321,7 @@
         <div class="toolbar-actions">
             <button class="top-btn live-main" id="live-btn" onclick="toggleLive()">라이브 대화</button>
             <button class="top-btn" id="read-text-btn" onclick="readTextNow()" title="보이는 글씨를 읽어요">글씨 읽기</button>
+            <button class="top-btn" id="expr-btn" onclick="toggleExpressionShow()" title="이름 붙은 표정들을 무작위로 하나씩 보여 줘요">다양한 표정</button>
             <button class="top-btn" id="rot-btn" onclick="toggleRotate()">화면 회전</button>
             <select id="hue-sel" onchange="setHue(this.value)" title="살피 얼굴색">
                 <option value="0">파랑</option>
@@ -490,6 +495,10 @@
     </div>
 
     <div id="controls">
+        <div class="btn-row type-row">
+            <input id="type-input" type="text" placeholder="살피에게 글자로 말 걸기 (엔터)" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();sendTypedMessage();}" />
+            <button class="ctrl-btn type-send" id="type-send-btn" onclick="sendTypedMessage()">보내기</button>
+        </div>
         <div class="btn-row">
             <button class="ctrl-btn talk-btn" id="listen-btn" onclick="toggleListen()">음성 듣기</button>
             <button class="ctrl-btn" id="snap-btn" onclick="snapPhoto()">사진 찍기</button>
@@ -598,6 +607,58 @@ function liveVoice(){ return localStorage.getItem('salpimLiveVoice') || 'Autonoe
             applyMoodTint(currentMood);
             if (was && !quiet) showStatus('얼굴색 놀이를 멈췄어요');
             return was;
+        }
+        // ===== 다양한 표정 놀이: 이름 붙은 표정 9가지를 무작위로 하나씩 보여 준다 =====
+        const EXPR_NAMES = {
+            happy: '웃는 얼굴', cry: '우는 얼굴', curious: '궁금한 얼굴', surprised: '놀란 얼굴',
+            angry: '화난 얼굴', sleep: '자는 얼굴', thinking: '생각하는 얼굴', listening: '듣는 얼굴', normal: '기본 얼굴'
+        };
+        const EXPR_SHOW_STEP_MS = 1600;   // 1.6초마다 다음 표정
+        let exprShowActive = false;
+        let exprShowTimer = null;
+        let exprShowLeft = 0;
+        let exprShowLast = '';
+        let exprShowSavedMood = 'normal';
+        function exprShowTick() {
+            exprShowTimer = null;
+            if (!exprShowActive) return;
+            if (exprShowLeft <= 0) { stopExprShow(true); return; }
+            const pool = Object.keys(EXPR_NAMES).filter(m => m !== exprShowLast);
+            const m = pool[Math.floor(Math.random() * pool.length)];
+            exprShowLast = m;
+            triggerMood(m, '표정: ' + (EXPR_NAMES[m] || m));
+            exprShowLeft--;
+            if (exprShowLeft <= 0) {
+                exprShowTimer = setTimeout(() => { exprShowTimer = null; stopExprShow(true); }, EXPR_SHOW_STEP_MS);
+                return;
+            }
+            exprShowTimer = setTimeout(exprShowTick, EXPR_SHOW_STEP_MS);
+        }
+        function startExprShow(count) {
+            stopColorShow(true);
+            const n = (isFinite(count) && count > 0) ? Math.min(27, Math.round(count)) : 12;
+            if (!exprShowActive) exprShowSavedMood = (currentMood === 'sleep' || currentMood === 'cry') ? 'normal' : currentMood;
+            exprShowActive = true;
+            exprShowLeft = n;
+            exprShowLast = '';
+            const b = document.getElementById('expr-btn'); if (b) b.classList.add('active');
+            exprShowTick();
+            return n;
+        }
+        function stopExprShow(quiet) {
+            if (exprShowTimer) { clearTimeout(exprShowTimer); exprShowTimer = null; }
+            const was = exprShowActive;
+            exprShowActive = false;
+            const b = document.getElementById('expr-btn'); if (b) b.classList.remove('active');
+            if (colorShowActive) return was;
+            if (was) {
+                const back = (typeof liveOn !== 'undefined' && liveOn && liveAwake) ? 'listening' : (exprShowSavedMood || 'normal');
+                triggerMood(back, quiet ? '' : '표정 놀이를 멈췄어요');
+            }
+            return was;
+        }
+        function toggleExpressionShow() {
+            if (exprShowActive) stopExprShow(); else startExprShow();
         }
         // ===== 립스틱: 입술(mouth) 선 색만 바꾼다 =====
         const LIP_COLORS = {
@@ -1095,7 +1156,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
     function resetIdleTimer() {
         if (idleTimer) clearTimeout(idleTimer);
         idleTimer = setTimeout(() => {
-            if (restStage > 0 || liveAwake || isThinking || songPlaying || followOn) return;
+            if (restStage > 0 || liveAwake || isThinking || songPlaying || followOn || exprShowActive) return;
             if (!isSpeaking && !camActive && currentMood !== 'sleep' && currentMood !== 'cry') {
                 restAutoMood = true;
                 try { triggerMood('curious', '두리번두리번...'); } finally { restAutoMood = false; }
@@ -3098,7 +3159,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             liveSources = liveSources.filter(s => s !== src);
             if (!liveSources.length && livePlayCtx && livePlayCtx.currentTime >= livePlayHead - 0.05) {
                 liveMouth(false);
-                if (liveOn && liveAwake && !liveMoodHold) { triggerMood('listening', '듣고 있어요...'); }
+                if (liveOn && liveAwake && !liveMoodHold && !exprShowActive) { triggerMood('listening', '듣고 있어요...'); }
             }
         };
     }
@@ -3739,6 +3800,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 triggerMood('listening', '듣고 있어요...');
             }
             startMic();
+            if (pendingTypedText) { const t = pendingTypedText; pendingTypedText = ''; sendLiveText(t); }
             return;
         }
         const sc = msg.serverContent || {};
@@ -3959,6 +4021,33 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         startWatch();
     }
 
+    // ===== 글자로 말 걸기: 라이브 대화 중이면 라이브로 글을 보내고, 꺼져 있으면 글 대화(askAI)로 보낸다 =====
+    let pendingTypedText = '';
+    function sendLiveText(text) {
+        if (!liveWs || liveWs.readyState !== 1 || !liveSetupDone || !liveAwake) return false;
+        try {
+            liveWs.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: text }] }], turnComplete: true } }));
+            lastVoiceAt = Date.now();
+            return true;
+        } catch (e) { return false; }
+    }
+    function sendTypedMessage() {
+        const inp = document.getElementById('type-input');
+        if (!inp) return;
+        const text = String(inp.value || '').replace(/\s+/g, ' ').trim();
+        if (!text) return;
+        inp.value = '';
+        if (el('speech-bubble')) el('speech-bubble').textContent = '나: ' + text;
+        noteActivity();
+        if (typeof liveOn !== 'undefined' && liveOn) {
+            if (sendLiveText(text)) return;
+            pendingTypedText = text;
+            if (!liveAwake) wakeLive();
+            else showStatus('연결되는 중이에요...');
+            return;
+        }
+        askAI(text);
+    }
     function stopLive() {
         setLiveAuto(false);           // 사용자가 라이브 끄기를 누르면 자동 시작도 꺼진다
         clearTimeout(liveAutoTimer);
