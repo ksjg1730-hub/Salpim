@@ -3164,23 +3164,41 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         };
     }
 
-    // 말한 내용에 따라 표정을 짓는다
+    // ===== 대화 내용에 따라 표정 짓기: 표정마다 지정된 이름과 분위기 낱말로 점수를 매겨 가장 맞는 표정을 고른다 =====
+    const MOOD_WORDS = {
+        happy:     /(기뻐|기쁘|기분 좋|좋아|좋았|좋다|신나|행복|축하|고마|고맙|사랑|재밌|재미|웃겨|웃기|최고|대박|잘됐|잘 됐|즐거|반가|감사|웃어|활짝)/g,
+        cry:       /(슬퍼|슬프|우울|눈물|속상|힘들|외로|아쉽|아쉬|걱정|서운|안타깝|울어|엉엉)/g,
+        angry:     /(화나|화가|짜증|싫어|분노|열받|억울|심통|씩씩|화내)/g,
+        surprised: /(어머|세상에|헐|놀라|놀랐|대단|깜짝|와우|어라|믿기지)/g,
+        sleep:     /(졸려|피곤|잘 자|잘자|굿나잇|잠와|자야|하품|나른)/g,
+        curious:   /(궁금|신기|뭐야|뭐지|어떻게|어디|누구|무슨|알려|알고 싶)/g,
+        thinking:  /(생각해|생각 중|생각중|잠깐|글쎄|음\.\.|흐음|고민)/g
+    };
+    function countMatches(re, str) {
+        const r = new RegExp(re.source, 'g');
+        let n = 0, m;
+        while ((m = r.exec(str)) !== null) { n++; if (r.lastIndex === m.index) r.lastIndex++; }
+        return n;
+    }
+    function moodForText(t) {
+        if (!t) return null;
+        const str = String(t);
+        const cands = [];
+        for (const k of Object.keys(MOOD_WORDS)) {
+            const n = countMatches(MOOD_WORDS[k], str);
+            if (n > 0) cands.push([k, n]);
+        }
+        if (!cands.length) return null;
+        cands.sort((a, b) => b[1] - a[1]);
+        const top = cands[0][1];
+        const tied = cands.filter(c => c[1] === top).map(c => c[0]);
+        if (tied.indexOf(currentMood) >= 0) return currentMood;   // 동점이면 지금 표정 유지
+        return tied[0];
+    }
     function moodFromText(t) {
         if (!t) return;
-        const s = String(t);
-        if (/(기뻐|기쁘|기분 좋|좋아|좋았|신나|행복|축하|고마|고맙|사랑|재밌|재미|웃겨|웃기|최고|대박|잘됐|잘 됐)/.test(s)) triggerMood('happy');
-        else if (/(슬퍼|슬프|우울|눈물|속상|힘들|외로|아쉽|아쉬|걱정)/.test(s)) triggerMood('cry');
-        else if (/(화나|화가|짜증|싫어|분노|열받|억울)/.test(s)) triggerMood('angry');
-        else if (/(어머|세상에|진짜|헐|놀라|놀랐|대단|깜짝|와우|어라)/.test(s)) triggerMood('surprised');
-        else if (/(졸려|피곤|잘 자|잘자|굿나잇|잠와|자야)/.test(s)) triggerMood('sleep');
-        else if (/(궁금|뭐야|뭐지|어떻게|왜|어디|누구|무슨|알려|알고 싶)/.test(s)) triggerMood('curious');
-        else if (/(생각해|잠깐|글쎄|음\.\.)/.test(s)) triggerMood('thinking');
-        else if (/(웃어|웃어줘|활짝)/.test(s)) triggerMood('happy');
-        else if (/(화내|화내줘|씩씩)/.test(s)) triggerMood('angry');
-        else if (/(놀라|놀라줘|깜짝)/.test(s)) triggerMood('surprised');
-        else if (/(자자|잘 자|자는 표정)/.test(s)) triggerMood('sleep');
-        else if (/(생각|음\.\.\.|음…)/.test(s)) triggerMood('thinking');
-        else triggerMood('normal');
+        const m = moodForText(t);
+        if (m && m !== currentMood) { liveMoodHold = false; triggerMood(m); }
     }
 
     // ===== 카메라 시선 (라이브 제미나이로 계속 보기·글씨·QR) =====
@@ -3836,6 +3854,8 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
             turnText += ot;
             liveText = liveText.slice(-200);
             if (el('speech-bubble')) el('speech-bubble').textContent = liveText;
+            // 말하는 중간에도 분위기에 맞는 표정을 바로 바꾼다
+            if (!songPlaying && !turnMoodByTool && !exprShowActive) moodFromText((turnInText ? turnInText + ' ' : '') + liveText.slice(-80));
         }
         const parts = ((sc.modelTurn || {}).parts) || [];
         for (const p of parts) {
@@ -3847,7 +3867,7 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
         }
         if (sc.turnComplete) {
             rememberLiveTurn(turnInText, turnText);
-            if (turnText && !songPlaying && !turnMoodByTool) moodFromText(turnText);
+            if (!songPlaying && !turnMoodByTool && !exprShowActive) moodFromText((turnInText ? turnInText + ' ' : '') + turnText);
             if (el('speech-bubble') && liveText && !songPlaying) showStatus(liveText.slice(0, 80));
             turnText = '';
             liveText = '';
