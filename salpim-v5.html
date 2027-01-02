@@ -530,14 +530,12 @@
             </g>
             <!-- 주름: 늙은 얼굴 표정에서만 보인다 -->
             <g id="wrinkles" class="smooth" opacity="0" fill="none" stroke="var(--face-ink)" stroke-linecap="round">
-                <path d="M 108 52 Q 160 44 212 52" stroke-width="4" opacity="0.45"/>
-                <path d="M 118 64 Q 160 58 202 64" stroke-width="3.5" opacity="0.4"/>
-                <path d="M 126 76 Q 160 71 194 76" stroke-width="3" opacity="0.35"/>
-                <path d="M 70 112 L 46 102 M 70 124 L 44 124 M 72 136 L 48 146" stroke-width="3.5" opacity="0.5"/>
-                <path d="M 250 112 L 274 102 M 250 124 L 276 124 M 248 136 L 272 146" stroke-width="3.5" opacity="0.5"/>
-                <path d="M 132 156 Q 118 170 112 190" stroke-width="3.5" opacity="0.45"/>
-                <path d="M 188 156 Q 202 170 208 190" stroke-width="3.5" opacity="0.45"/>
-                <path d="M 150 148 Q 144 164 146 176 M 170 148 Q 176 164 174 176" stroke-width="3" opacity="0.3"/>
+                <path d="M 112 56 Q 160 49 208 56" stroke-width="3" opacity="0.26"/>
+                <path d="M 122 68 Q 160 63 198 68" stroke-width="2.5" opacity="0.2"/>
+                <path d="M 72 120 L 50 114 M 72 132 L 50 138" stroke-width="2.5" opacity="0.3"/>
+                <path d="M 248 120 L 270 114 M 248 132 L 270 138" stroke-width="2.5" opacity="0.3"/>
+                <path d="M 134 162 Q 122 174 116 190" stroke-width="2.5" opacity="0.28"/>
+                <path d="M 186 162 Q 198 174 204 190" stroke-width="2.5" opacity="0.28"/>
             </g>
             <!-- 흰머리: 늙은 얼굴의 양옆 머리 -->
             <g id="grayHair" class="smooth" opacity="0">
@@ -1305,9 +1303,9 @@ function toggleRotate(){ document.body.classList.toggle('rot90'); }
                 applyFace({
                     browL: 'M 78 86 Q 104 76 130 84',
                     browR: 'M 190 84 Q 216 76 242 86',
-                    lidTop: 14, lidBot: 6, pupilR: 11,
-                    mouth: 'M 134 180 Q 160 190 186 180',
-                    cheekOp: 0.25, wrinkleOp: 1
+                    lidTop: 8, lidBot: 4, pupilR: 12,
+                    mouth: 'M 134 178 Q 160 188 186 178',
+                    cheekOp: 0.3, wrinkleOp: 1
                 });
                 break;
             case 'eating':
